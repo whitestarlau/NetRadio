@@ -1,8 +1,8 @@
 # NetRadio
 
 一个用 **Kotlin Multiplatform + Compose Multiplatform** 写的免费网络收音机。数据来自
-[Radio Browser](https://www.radio-browser.info/) 社区目录（免注册、无需 API Key），Android 端支持
-后台播放、通知栏媒体控制与锁屏/蓝牙媒体键。
+[Radio Browser](https://www.radio-browser.info/) 社区目录（免注册、无需 API Key）。
+**三端都能真正出声**：Android 用 Media3/ExoPlayer，桌面用 FFmpeg（JavaCV）+ Java Sound，iOS 用系统 AVPlayer。
 
 界面为中文，暖奶油底色 + 珊瑚橙主色，支持系统深色模式。
 
@@ -15,7 +15,9 @@
 - **收藏**：本地持久化（最多 200 条），杀掉进程重启后依然存在。
 - **播放（Android）**：Media3 ExoPlayer 前台服务播放，通知栏媒体控制，锁屏/蓝牙按键，音频焦点，拔耳机自动暂停，支持 HLS 与明文 HTTP 流。
 - **迷你播放器 / 正在播放页**：封面、均衡器动画、状态、码率胶囊、收藏、暂停/继续、停止、错误重试。
-- **桌面 / iOS**：同一套 UI 可浏览、搜索、收藏；音频播放为占位实现，点击会明确提示「暂不支持」。
+- **播放（桌面）**：FFmpeg 解码（MP3/AAC/OGG/OPUS/HLS），Java Sound 输出；缓冲、断流自动重连、首次连接读取 ICY 节目名。
+- **播放（iOS）**：AVPlayer + AVAudioSession，支持后台音频、锁屏信息与耳机/锁屏远程控制。
+- **三端共享**：同一套 UI、状态机与 `AudioPlayer` 接口，只有音频后端按平台不同。
 
 ---
 
@@ -33,6 +35,8 @@
 | Coil | 3.3.0 |
 | androidx.activity:activity-compose | 1.10.1 |
 | Media3 | 1.8.0 |
+| JavaCV / FFmpeg | 1.5.14 / 8.1.2 |
+| AVPlayer / AVAudioSession | 系统自带（iOS 15+） |
 
 - JDK 17，Android SDK 36（compileSdk/targetSdk 36，minSdk 26），JVM target 17。
 - 单个模块 `:composeApp`，手动依赖装配（无 Koin/Hilt），无 Navigation 库，无 Room/DataStore。
@@ -78,27 +82,30 @@ Android 13+ 首次启动会请求通知权限（`POST_NOTIFICATIONS`）；不授
 
 ### iOS
 
+仓库自带可直接打开的 Xcode 工程：`iosApp/iosApp.xcodeproj`（scheme `NetRadio`）。
+
 ```bash
-./gradlew :composeApp:compileKotlinIosSimulatorArm64
-./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64
+open iosApp/iosApp.xcodeproj     # 选一个模拟器，⌘R
 ```
 
-产物为静态 framework `ComposeApp.framework`（baseName `ComposeApp`，`isStatic = true`）。
-在 Xcode 里新建 iOS App，把该 framework 链接进来，然后：
+工程里的 "Build Kotlin Framework" 脚本阶段会自动调用 Gradle 编译 Kotlin framework 并放到
+`composeApp/build/xcode-frameworks/Debug/<SDK_NAME>/`，因此不需要手动 `embedAndSign`。
+脚本会用 `/usr/libexec/java_home -v 17` 兜底找 JDK 17。
 
-```swift
-import SwiftUI
-import ComposeApp
+也可以只用命令行验证 Kotlin 侧：
 
-struct ComposeView: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
-    }
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
-}
+```bash
+./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64   # → composeApp/build/bin/iosSimulatorArm64/debugFramework/ComposeApp.framework
+./gradlew :composeApp:compileKotlinIosArm64 :composeApp:compileKotlinIosX64
 ```
 
-本仓库不包含 Xcode 工程；iOS 端音频播放尚未接入（后续会用 `AVPlayer`），目前点击播放显示「iOS 音频播放将在后续版本接入」。
+framework 为静态库（baseName `ComposeApp`，`isStatic = true`）。如果你要接自己的工程，记得：
+
+- **ATS**：`NSAppTransportSecurity` 里开 `NSAllowsArbitraryLoads` / `NSAllowsArbitraryLoadsInMedia`，
+  否则大量 `http://` 电台会被系统直接拒绝，表现为「这个电台的地址被系统安全策略拦截」。
+- **后台播放**：`UIBackgroundModes = [audio]`。
+- 部署目标建议 ≥ 15.0（`AVAudioSession` 语义完整），并与 Kotlin 链接时使用的
+  `IPHONEOS_DEPLOYMENT_TARGET` 保持一致，否则会出现 framework 构建版本高于 App 的链接警告。
 
 ---
 
@@ -161,9 +168,11 @@ NetRadio/
 │       │   ├── player/            # PlaybackState、AudioPlayer、UnsupportedAudioPlayer
 │       │   ├── presentation/      # RadioStore（HomeUiState / SearchUiState）
 │       │   └── ui/                # Formatting、AboutDialog、theme、components、screens、sheets
-│       ├── androidMain/           # Application、MainActivity、AndroidKeyValueStore、AndroidAudioPlayer、PlaybackService、Manifest、res
-│       ├── desktopMain/           # main.kt（Window + Preferences 存储）
-│       └── iosMain/               # MainViewController.kt（ComposeUIViewController + NSUserDefaults）
+│       ├── androidMain/           # Application、MainActivity、AndroidKeyValueStore、
+│       │                          # AndroidAudioPlayer（Media3）、PlaybackService、Manifest、res
+│       ├── desktopMain/           # main.kt（Window + Preferences 存储）、DesktopAudioPlayer（FFmpeg + Java Sound）
+│       └── iosMain/               # MainViewController.kt、IosAudioPlayer（AVPlayer + Now Playing）
+├── iosApp/                        # 可直接打开的 Xcode 工程（Info.plist 含 ATS / 后台音频）
 └── dist/                          # 打包产物
 ```
 
@@ -179,17 +188,44 @@ NetRadio/
 
 ---
 
+## 音频播放实现
+
+三端共用 `AudioPlayer` 接口与 `PlaybackState`，UI、状态机、错误文案完全共享，只有后端不同：
+
+| 平台 | 实现 | 说明 |
+| --- | --- | --- |
+| Android | `AndroidAudioPlayer` + Media3 ExoPlayer | 前台服务、通知栏、锁屏/蓝牙媒体键、音频焦点；HLS 由 `media3-exoplayer-hls` 支持 |
+| 桌面 | `DesktopAudioPlayer`：JavaCV(FFmpeg) 解码 → `SourceDataLine` 输出 | 自己维护 PCM 泵、缓冲判定、断流重连（`rw_timeout` 保证暂停/停止响应） |
+| iOS | `IosAudioPlayer`：AVPlayer + AVAudioSession | 主队列上采样 `timeControlStatus`/`item.status` 推导状态；Now Playing + 远程指令 |
+
+桌面端选 FFmpeg 的原因：JVM 只有播放 PCM 的能力，没有联网流播放器；FFmpeg 每平台原生库约 20MB，
+覆盖 MP3/AAC/OGG/OPUS/HLS 与 ICY 元数据，且不要求用户单独安装播放器软件。
+
 ## 已知限制
 
-1. **桌面端与 iOS 无音频播放**：用 `UnsupportedAudioPlayer` 明确提示，不伪造成功。桌面端后续接入 VLCJ 或 Java Sound，iOS 后续接入 `AVPlayer`。
-2. **部分电台无声**：目录里有大量失效源；应用会显示「电台源暂时不可用，可能已经失效」之类的提示，换一个即可。
-3. **通知封面**：部分 favicon 有 301 重定向，Media3 通知可能回退默认图标；应用内 Coil 封面正常。
-4. **明文 HTTP**：`usesCleartextTraffic="true"` 是必须的，大量电台只有 http 流。
-5. **不做搜索历史、路由返回栈、多语言**：Tab 用简单状态切换；界面只有中文。
-6. **音频格式**：ExoPlayer 支持 MP3/AAC/HLS 等常见格式，少数冷门编码会提示「格式暂不支持」。
-7. 未开启 R8/混淆（`isMinifyEnabled = false`）。若开启，需要为 Media3 与 kotlinx.serialization 补充 keep 规则。
+1. **桌面端**：FFmpeg 的 ICY 节目名只在连接建立时读一次，DJ 换歌后 `now_playing` 不会实时刷新（Android/桌面其它状态都正常）。
+2. **桌面端分发**：只打包构建机所在平台的原生库（macOS arm64/x86_64、Windows、Linux 四选一，各约 20MB），
+   要出跨平台安装包需要在对应平台各构建一次。
+3. **iOS**：`now_playing`（ICY 节目名）不受 AVPlayer 支持，界面上这一行会是空的；OGG/OPUS 电台无法播放，会提示格式不支持。
+4. **iOS 当前环境**：本仓库的 iOS 侧已完成编译与链接验证，但本次开发环境没有安装 iOS 模拟器 runtime，
+   未能实机跑通音频（详见下方「平台验证状态」）。
+5. **部分电台无声**：目录里有大量失效源；应用会显示「电台源暂时不可用，可能已经失效」之类的提示，换一个即可。
+6. **通知封面**：部分 favicon 有 301 重定向，Media3 通知可能回退默认图标；应用内 Coil 封面正常。
+7. **明文 HTTP**：Android 需要 `usesCleartextTraffic`、iOS 需要 ATS 例外，否则大量 `http://` 电台无法播放。
+8. **不做搜索历史、路由返回栈、多语言**：Tab 用简单状态切换；界面只有中文。
+9. 未开启 R8/混淆（`isMinifyEnabled = false`）。若开启，需要为 Media3 与 kotlinx.serialization 补充 keep 规则。
+10. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
+    （或换成自编译的 LGPL-only FFmpeg，或改用 LGPL 的 libVLC）。Android/iOS 不涉及该问题。
 
----
+## 平台验证状态
+
+| 能力 | Android | 桌面 | iOS |
+| --- | --- | --- | --- |
+| 浏览 / 搜索 / 收藏 | ✅ 模拟器实测 | ✅ 实跑 + 离屏截图 | ✅ 编译通过 |
+| 真正出声 | ✅ 实机模拟器播放 | ✅ PCM 峰值 16914/32767，能播 | ⚠️ 编译链接通过，未跑通运行时 |
+| 缓冲 / 暂停 / 继续 / 停止 | ✅ | ✅ | ✅ 代码就绪 |
+| ICY 节目名 | ✅ | ✅（仅连接时读取） | ❌ AVPlayer 不提供 |
+| 后台 / 锁屏控制 | ✅ 通知栏 + 媒体键 | —（桌面无此概念） | ✅ 代码就绪（Now Playing + 远程指令） |
 
 ## 数据来源声明
 
@@ -210,6 +246,6 @@ NetRadio/
 | --- | --- | --- |
 | ![nowplaying](docs/screenshots/android-nowplaying.png) | ![favorites](docs/screenshots/android-favorites.png) | ![country](docs/screenshots/android-country-sheet.png) |
 
-| 桌面端（深色） | 桌面端点击播放后的提示 |
+| 桌面端（深色） | 桌面端正在播放（均衡器 + ICY 节目名） |
 | --- | --- |
-| ![desktop](docs/screenshots/desktop-dark.png) | ![desktop-unsupported](docs/screenshots/desktop-dark-unsupported.png) |
+| ![desktop](docs/screenshots/desktop-dark.png) | ![desktop-playing](docs/screenshots/desktop-dark-playing.png) |

@@ -10,7 +10,7 @@ import com.netradio.app.data.FavoritesStore
 import com.netradio.app.data.KeyValueStore
 import com.netradio.app.data.RadioRepository
 import com.netradio.app.data.createRadioHttpClient
-import com.netradio.app.player.UnsupportedAudioPlayer
+import com.netradio.app.player.DesktopAudioPlayer
 import io.ktor.client.engine.cio.CIO
 import java.util.prefs.Preferences
 
@@ -32,7 +32,7 @@ fun main() = application {
 private fun createDesktopContainer(): AppContainer = AppContainer(
     repository = RadioRepository(createRadioHttpClient(CIO.create())),
     favorites = FavoritesStore(PreferencesKeyValueStore()),
-    player = UnsupportedAudioPlayer("桌面端音频播放将在后续版本接入"),
+    player = DesktopAudioPlayer(),
 )
 
 class PreferencesKeyValueStore(

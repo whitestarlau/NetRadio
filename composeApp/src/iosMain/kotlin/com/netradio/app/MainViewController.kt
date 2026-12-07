@@ -6,7 +6,7 @@ import com.netradio.app.data.FavoritesStore
 import com.netradio.app.data.KeyValueStore
 import com.netradio.app.data.RadioRepository
 import com.netradio.app.data.createRadioHttpClient
-import com.netradio.app.player.UnsupportedAudioPlayer
+import com.netradio.app.player.IosAudioPlayer
 import io.ktor.client.engine.darwin.Darwin
 import platform.Foundation.NSUserDefaults
 
@@ -18,7 +18,7 @@ fun MainViewController() = ComposeUIViewController {
 private fun createIosContainer(): AppContainer = AppContainer(
     repository = RadioRepository(createRadioHttpClient(Darwin.create())),
     favorites = FavoritesStore(IosKeyValueStore()),
-    player = UnsupportedAudioPlayer("iOS 音频播放将在后续版本接入"),
+    player = IosAudioPlayer(),
 )
 
 class IosKeyValueStore(

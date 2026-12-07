@@ -21,6 +21,24 @@ val keystoreProperties = Properties().apply {
 val releaseStoreFile = keystoreProperties.getProperty("storeFile")?.let { rootProject.file(it) }
 val hasReleaseSigning = releaseStoreFile != null && releaseStoreFile.exists()
 
+/**
+ * JavaCV ships one native FFmpeg build per OS/arch (~20 MB each). Only the bundle for the
+ * machine doing the build is pulled in; unknown hosts simply get no natives and the desktop
+ * player reports a friendly "audio backend unavailable" state instead of crashing.
+ */
+val ffmpegNativePlatform: String? = run {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = System.getProperty("os.arch").lowercase()
+    when {
+        os.contains("mac") && (arch.contains("aarch64") || arch.contains("arm64")) -> "macosx-arm64"
+        os.contains("mac") -> "macosx-x86_64"
+        os.contains("win") -> "windows-x86_64"
+        os.contains("linux") && (arch.contains("aarch64") || arch.contains("arm64")) -> "linux-arm64"
+        os.contains("linux") -> "linux-x86_64"
+        else -> null
+    }
+}
+
 kotlin {
     androidTarget {
         compilerOptions {
@@ -87,6 +105,11 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.ktor.client.cio)
+                // JavaCV drives FFmpeg for network radio playback on the JVM.
+                implementation(libs.javacv)
+                ffmpegNativePlatform?.let { platform ->
+                    implementation("org.bytedeco:ffmpeg:${libs.versions.ffmpeg.get()}:$platform")
+                }
             }
         }
 

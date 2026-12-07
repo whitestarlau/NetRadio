@@ -10,3 +10,8 @@ dist/*.apk.idsig
 *.hprof
 captures/
 .kotlin/
+
+# Xcode
+iosApp/build/
+xcuserdata/
+*.xcuserstate
