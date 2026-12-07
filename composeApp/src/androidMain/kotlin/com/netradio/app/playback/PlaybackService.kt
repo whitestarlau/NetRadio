@@ -6,10 +6,13 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.netradio.app.MainActivity
+import com.netradio.app.data.RADIO_USER_AGENT
 
 /**
  * Foreground media service: keeps the stream alive in the background and provides the
@@ -24,7 +27,15 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
+        // ExoPlayer does not ask for ICY metadata on its own: without this header the
+        // stations never send the "now playing" blocks that carry the song title.
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(RADIO_USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
+
         val exoPlayer = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(IcyTitleDataSourceFactory(httpDataSourceFactory)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)

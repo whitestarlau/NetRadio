@@ -132,7 +132,7 @@ fun NowPlayingSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
                 )
             }
 

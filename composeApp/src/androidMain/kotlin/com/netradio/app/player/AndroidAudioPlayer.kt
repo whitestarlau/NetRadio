@@ -11,10 +11,16 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.netradio.app.data.Station
+import com.netradio.app.playback.NowPlayingBus
 import com.netradio.app.playback.PlaybackService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Talks to [PlaybackService] through a Media3 [MediaController], so playback survives
@@ -27,6 +33,8 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
 
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var controller: MediaController? = null
     private var pendingStation: Station? = null
@@ -67,6 +75,15 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
 
     init {
         connectController()
+        // The service strips ICY blocks out of the stream; this mirrors the title it found.
+        scope.launch {
+            NowPlayingBus.title.collect { title ->
+                val current = _state.value
+                if (current.station != null && current.nowPlaying != title) {
+                    _state.value = current.copy(nowPlaying = title)
+                }
+            }
+        }
     }
 
     override fun toggle(station: Station) {
@@ -139,6 +156,7 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
 
     override fun stop() {
         pendingStation = null
+        NowPlayingBus.publish(null)
         controller?.let { currentController ->
             runCatching { currentController.stop() }
             runCatching { currentController.clearMediaItems() }
@@ -152,6 +170,8 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
 
     override fun release() {
         released = true
+        NowPlayingBus.publish(null)
+        scope.cancel()
         pendingStation = null
         controller?.let { currentController ->
             runCatching { currentController.removeListener(playerListener) }
@@ -237,6 +257,7 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
             .setMediaMetadata(metadataBuilder.build())
             .build()
 
+        NowPlayingBus.publish(null)
         _state.value = PlaybackState(
             station = station,
             isPlaying = true,

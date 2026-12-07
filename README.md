@@ -13,7 +13,7 @@
 - **发现**：全球热门电台（按收听热度排序）、11 个流派筛选、国家/地区筛选（210+ 个国家，带中文名与旗帜 emoji）。
 - **搜索**：名称 + 流派并行搜索，400ms 防抖，结果按热度排序，带竞态保护。
 - **收藏**：本地持久化（最多 200 条），杀掉进程重启后依然存在。
-- **播放（Android）**：Media3 ExoPlayer 前台服务播放，通知栏媒体控制，锁屏/蓝牙按键，音频焦点，拔耳机自动暂停，支持 HLS 与明文 HTTP 流。
+- **播放（Android）**：Media3 ExoPlayer 前台服务播放，通知栏媒体控制，锁屏/蓝牙按键，音频焦点，拔耳机自动暂停，支持 HLS 与明文 HTTP 流；解析 ICY 元数据，实时显示当前曲目。
 - **迷你播放器 / 正在播放页**：封面、均衡器动画、状态、码率胶囊、收藏、暂停/继续、停止、错误重试。
 - **播放（桌面）**：FFmpeg 解码（MP3/AAC/OGG/OPUS/HLS），Java Sound 输出；缓冲、断流自动重连、首次连接读取 ICY 节目名。
 - **播放（iOS）**：AVPlayer + AVAudioSession，支持后台音频、锁屏信息与耳机/锁屏远程控制。
@@ -194,7 +194,7 @@ NetRadio/
 
 | 平台 | 实现 | 说明 |
 | --- | --- | --- |
-| Android | `AndroidAudioPlayer` + Media3 ExoPlayer | 前台服务、通知栏、锁屏/蓝牙媒体键、音频焦点；HLS 由 `media3-exoplayer-hls` 支持 |
+| Android | `AndroidAudioPlayer` + Media3 ExoPlayer | 前台服务、通知栏、锁屏/蓝牙媒体键、音频焦点；HLS 由 `media3-exoplayer-hls` 支持；ICY 节目名由自带的 `IcyTitleDataSource` 从流中剥离并解析 |
 | 桌面 | `DesktopAudioPlayer`：JavaCV(FFmpeg) 解码 → `SourceDataLine` 输出 | 自己维护 PCM 泵、缓冲判定、断流重连（`rw_timeout` 保证暂停/停止响应） |
 | iOS | `IosAudioPlayer`：AVPlayer + AVAudioSession | 主队列上采样 `timeControlStatus`/`item.status` 推导状态；Now Playing + 远程指令 |
 
@@ -203,18 +203,19 @@ NetRadio/
 
 ## 已知限制
 
-1. **桌面端**：FFmpeg 的 ICY 节目名只在连接建立时读一次，DJ 换歌后 `now_playing` 不会实时刷新（Android/桌面其它状态都正常）。
-2. **桌面端分发**：只打包构建机所在平台的原生库（macOS arm64/x86_64、Windows、Linux 四选一，各约 20MB），
+1. **桌面端**：FFmpeg 的 ICY 节目名只在连接建立时读一次，DJ 换歌后 `now_playing` 不会实时刷新；Android 端则是实时的。
+2. **Android 通知栏/锁屏**：显示的是电台名与国家，不会随歌曲变化（歌名只在应用内的迷你播放器与正在播放页显示）。要改需要在换歌时重建 `MediaItem`，会打断直播流，不做。
+3. **桌面端分发**：只打包构建机所在平台的原生库（macOS arm64/x86_64、Windows、Linux 四选一，各约 20MB），
    要出跨平台安装包需要在对应平台各构建一次。
-3. **iOS**：`now_playing`（ICY 节目名）不受 AVPlayer 支持，界面上这一行会是空的；OGG/OPUS 电台无法播放，会提示格式不支持。
-4. **iOS 当前环境**：本仓库的 iOS 侧已完成编译与链接验证，但本次开发环境没有安装 iOS 模拟器 runtime，
+4. **iOS**：`now_playing`（ICY 节目名）不受 AVPlayer 支持，界面上这一行会是空的；OGG/OPUS 电台无法播放，会提示格式不支持。
+5. **iOS 当前环境**：本仓库的 iOS 侧已完成编译与链接验证，但本次开发环境没有安装 iOS 模拟器 runtime，
    未能实机跑通音频（详见下方「平台验证状态」）。
-5. **部分电台无声**：目录里有大量失效源；应用会显示「电台源暂时不可用，可能已经失效」之类的提示，换一个即可。
-6. **通知封面**：部分 favicon 有 301 重定向，Media3 通知可能回退默认图标；应用内 Coil 封面正常。
-7. **明文 HTTP**：Android 需要 `usesCleartextTraffic`、iOS 需要 ATS 例外，否则大量 `http://` 电台无法播放。
-8. **不做搜索历史、路由返回栈、多语言**：Tab 用简单状态切换；界面只有中文。
-9. 未开启 R8/混淆（`isMinifyEnabled = false`）。若开启，需要为 Media3 与 kotlinx.serialization 补充 keep 规则。
-10. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
+6. **部分电台无声**：目录里有大量失效源；应用会显示「电台源暂时不可用，可能已经失效」之类的提示，换一个即可。
+7. **通知封面**：部分 favicon 有 301 重定向，Media3 通知可能回退默认图标；应用内 Coil 封面正常。
+8. **明文 HTTP**：Android 需要 `usesCleartextTraffic`、iOS 需要 ATS 例外，否则大量 `http://` 电台无法播放。
+9. **不做搜索历史、路由返回栈、多语言**：Tab 用简单状态切换；界面只有中文。
+10. 未开启 R8/混淆（`isMinifyEnabled = false`）。若开启，需要为 Media3 与 kotlinx.serialization 补充 keep 规则。
+11. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
     （或换成自编译的 LGPL-only FFmpeg，或改用 LGPL 的 libVLC）。Android/iOS 不涉及该问题。
 
 ## 平台验证状态
