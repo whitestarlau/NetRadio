@@ -14,6 +14,9 @@ captures/
 # Prebuilt native SDK (50 MB): fetch it with scripts/fetch-sherpa-onnx.sh instead of committing it.
 composeApp/libs/*.aar
 
+# ASR model archive (128 MB), only needed for the `bundled` flavour: scripts/fetch-model.sh
+composeApp/models-asset/
+
 # Xcode
 iosApp/build/
 xcuserdata/

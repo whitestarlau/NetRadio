@@ -483,3 +483,18 @@ commonMain/ui + presentation/
    抽到 `commonMain` 或复制到 `desktopMain`，JVM 侧用 JitPack 的 `sherpa-onnx` jar）。
 2. **iOS**：按 §3.3 走"第二路解码 + Apple Speech"，或重写播放器换 `AVAudioEngine` 后复用 X-ASR。
 3. **体验**：silero-VAD 前置门控（省算力）、热词偏置（台名/节目名）、导出 SRT、字幕字号设置。
+
+### 9.6 分发形态（flavor × ABI）
+
+| 变体 | 模型从哪来 | arm64-v8a | 说明 |
+| --- | --- | --- | --- |
+| `online` | 首次开字幕时下载 128 MB 归档 | 48 MB | 默认，包小；依赖网络 |
+| `bundled` | 归档就在 APK assets 里，首次开字幕直接解压 | 176 MB | 免下载；APK + 数据目录都变大 |
+
+- 只出 ABI 分包，没有 universal：ONNX Runtime + sherpa-onnx 在 arm64 上约 31 MB，
+  对其它架构是纯负担（universal 包 143 MB，arm64 单包 48 MB）。
+- `bundled` 的归档在 assets 里**不能设 noCompress**：Android 的 `AssetManager.open()` 对
+  未压缩的大 asset 会抛 `FileNotFoundException`（即使 `assets.list()` 能看到它）。
+  保持默认压缩即可（bz2 本身不可压，APK 体积不受影响）。
+- 两个变体的差别只在 `BuildConfig.BUNDLED_MODEL`；`AndroidAsrModelStore` 用同一条
+  "落到 cache → 解包 → 校验 → 原子换入" 的路径，所以 `bundled` 也有失败不留残骸的保证。

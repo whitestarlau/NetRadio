@@ -24,6 +24,11 @@ data class AsrModelSpec(
     val url: String,
     val archive: ModelArchive,
     val files: AsrModelFiles,
+    /**
+     * When set, this build ships the archive inside the APK (assets) and the store unpacks it
+     * instead of downloading: the "bundled" flavour has no first-run download at all.
+     */
+    val bundledAsset: String? = null,
 )
 
 object AsrModels {

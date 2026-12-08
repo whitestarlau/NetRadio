@@ -58,6 +58,7 @@
 - `local.properties` 指向 SDK（`sdk.dir=/path/to/Android/sdk`），Android Studio 会自动生成
 - iOS 构建还需要 Xcode 及其命令行工具（Kotlin/Native 首次会下载约 1GB 工具链）
 - Android 首次构建前拉取本地识别 SDK（50 MB，AAR 不入库）：`./scripts/fetch-sherpa-onnx.sh`
+- 要打 **bundled** 变体（模型打进 APK）还要多一步：`./scripts/fetch-model.sh`（128 MB，同样不入库）
 
 ### Android
 
@@ -145,6 +146,22 @@ $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs dist/NetRadio-0.
 $ANDROID_HOME/build-tools/35.0.0/aapt dump badging dist/NetRadio-0.1.0.apk
 ```
 
+### 变体与 ABI
+
+两个 flavor（`model` 维度）× 三种 ABI，各出一个 APK，没有 universal 包：
+
+| Flavor | 说明 | arm64-v8a | armeabi-v7a | x86_64 |
+| --- | --- | --- | --- | --- |
+| `online` | 首次开字幕时下载 128 MB 模型 | ~48 MB | ~39 MB | ~52 MB |
+| `bundled` | 模型打进 APK，首次开字幕直接解压（不再下载） | ~176 MB | ~166 MB | ~180 MB |
+
+```bash
+./gradlew :composeApp:assembleOnlineRelease :composeApp:assembleBundledRelease
+# 产物：composeApp/build/outputs/apk/<flavor>/release/composeApp-<flavor>-<abi>-release.apk
+```
+
+旗舰机只装 `arm64-v8a` 即可；`x86_64` 主要给模拟器/Chromebook；32 位 `x86` 已不再产出。
+
 `composeApp/build.gradle.kts` 会读取 `keystore.properties`：文件不存在时**不报错**，release 用默认方式构建；
 文件存在且 `storeFile` 指向的文件真实存在时才挂上 `release` signingConfig。`keystore.properties`、`keystore/`
 已写进 `.gitignore`。
@@ -220,9 +237,11 @@ NetRadio/
 8. **明文 HTTP**：Android 需要 `usesCleartextTraffic`、iOS 需要 ATS 例外，否则大量 `http://` 电台无法播放。
 9. **不做搜索历史、路由返回栈、多语言**：Tab 用简单状态切换；界面只有中文。
 10. 未开启 R8/混淆（`isMinifyEnabled = false`）。若开启，需要为 Media3 与 kotlinx.serialization 补充 keep 规则。
-11. **字幕目前只有 Android 端**：桌面端 PCM 现成、接同一套引擎即可；iOS 的 `AVPlayer` 不暴露 PCM，
+11. **`bundled` 变体首次开字幕要解压 128 MB 归档**（约 30–90 秒，视设备而定），期间界面显示"正在解压预置模型"；
+    解压后把 165 MB 落在 `filesDir`，所以 APK 大 + 数据目录也大，只推荐给"不想联网下载"的用户。
+12. **字幕目前只有 Android 端**：桌面端 PCM 现成、接同一套引擎即可；iOS 的 `AVPlayer` 不暴露 PCM，
     需要另走一条路（详见 [docs/asr-research.md](docs/asr-research.md) §3.3）。字幕只在前台播放时运行。
-12. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
+13. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
     （或换成自编译的 LGPL-only FFmpeg，或改用 LGPL 的 libVLC）。Android/iOS 不涉及该问题。
 
 ## 平台验证状态

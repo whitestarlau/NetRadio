@@ -15,14 +15,16 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import android.util.Log
 import java.util.zip.ZipInputStream
 
 /**
- * Model files live under `filesDir/asr/<model-id>/`. Nothing is bundled in the APK: the model
- * is ~160 MB on disk, and most listeners never turn subtitles on.
+ * Model files live under `filesDir/asr/<model-id>/`.
  *
- * Download goes to `cacheDir` first and is only moved into place after a successful unpack,
- * so a cancelled or broken download can never leave a half-installed model behind.
+ * Two sources, one code path: the `online` flavour downloads the archive (first use), the
+ * `bundled` flavour copies it out of the APK's assets. Either way it lands in `cacheDir`
+ * first and only moves into `filesDir` after a successful unpack, so an interrupted install
+ * can never leave a half-written model behind.
  */
 class AndroidAsrModelStore(context: Context) : AsrModelStore {
 
@@ -50,11 +52,51 @@ class AndroidAsrModelStore(context: Context) : AsrModelStore {
             withContext(Dispatchers.IO) {
                 val archive = File(appContext.cacheDir, "${spec.id}.download")
                 try {
-                    download(spec, archive, onProgress)
+                    val bundled = spec.bundledAsset?.takeIf { assetExists(it) }
+                    if (bundled != null) {
+                        copyAsset(bundled, archive, onProgress)
+                    } else {
+                        download(spec, archive, onProgress)
+                    }
                     onProgress(1f)
                     unpack(spec, archive)
                 } finally {
                     archive.delete()
+                }
+            }
+        }
+    }
+
+    /** True when this APK actually carries the model (the "bundled" flavour). */
+    fun hasBundledArchive(spec: AsrModelSpec): Boolean =
+        spec.bundledAsset?.let { assetExists(it) } == true
+
+    private fun assetExists(path: String): Boolean {
+        return runCatching { appContext.assets.open(path).close() }
+            .onFailure { Log.w(TAG, "asset " + path + " unavailable", it) }
+            .isSuccess
+    }
+
+    private suspend fun copyAsset(path: String, target: File, onProgress: (Float) -> Unit) {
+        val total = runCatching { appContext.assets.openFd(path).length }.getOrDefault(-1L)
+        appContext.assets.open(path).use { input ->
+            FileOutputStream(target).use { output ->
+                val buffer = ByteArray(256 * 1024)
+                var copied = 0L
+                var lastReported = -1
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    copied += read
+                    if (total > 0) {
+                        val percent = ((copied * 100) / total).toInt().coerceIn(0, 100)
+                        if (percent != lastReported) {
+                            lastReported = percent
+                            onProgress(percent / 100f)
+                        }
+                    }
                 }
             }
         }
@@ -65,6 +107,10 @@ class AndroidAsrModelStore(context: Context) : AsrModelStore {
     }
 
     private fun modelDir(spec: AsrModelSpec) = File(root, spec.id)
+
+    private companion object {
+        const val TAG = "NetRadioAsr"
+    }
 
     private suspend fun download(spec: AsrModelSpec, target: File, onProgress: (Float) -> Unit) {
         var connection: HttpURLConnection? = null

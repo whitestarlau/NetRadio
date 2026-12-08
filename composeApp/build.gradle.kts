@@ -133,6 +133,21 @@ kotlin {
     }
 }
 
+// The `bundled` flavour needs the archive on disk; fail early with an actionable message
+// instead of producing an APK that silently falls back to downloading.
+val modelArchive = file(
+    "models-asset/asr/" +
+        "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2",
+)
+tasks.matching { it.name.contains("Bundled") && it.name.startsWith("merge") && it.name.endsWith("Assets") }
+    .configureEach {
+        doFirst {
+            require(modelArchive.exists()) {
+                "The bundled flavour needs ${modelArchive.path}. Run scripts/fetch-model.sh first."
+            }
+        }
+    }
+
 android {
     namespace = "com.netradio.app"
     compileSdk = 36
@@ -152,8 +167,47 @@ android {
         applicationId = "com.netradio.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    /**
+     * Two ways to ship the same app:
+     *
+     *  - `online`  — small APK, the ~168 MB recognizer is downloaded on first use (default);
+     *  - `bundled` — the model archive rides along in assets and is unpacked on first use,
+     *                so the user never waits on a 128 MB download (APK grows accordingly).
+     *
+     * Everything else in the app is identical; only BuildConfig.BUNDLED_MODEL differs.
+     */
+    flavorDimensions += "model"
+    productFlavors {
+        create("online") {
+            dimension = "model"
+            buildConfigField("boolean", "BUNDLED_MODEL", "false")
+        }
+        create("bundled") {
+            dimension = "model"
+            buildConfigField("boolean", "BUNDLED_MODEL", "true")
+        }
+    }
+
+    /**
+     * One APK per ABI. The native decoder stack (ONNX Runtime + sherpa-onnx) is ~31 MB on
+     * arm64 and is pure dead weight on every other architecture, so a universal APK is
+     * roughly twice the necessary size.
+     */
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -178,6 +232,8 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    sourceSets.getByName("bundled").assets.srcDir("models-asset")
 }
 
 dependencies {

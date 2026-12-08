@@ -38,6 +38,8 @@ data class SubtitleState(
     val lines: List<SubtitleLine> = emptyList(),
     /** 0f..1f while [SubtitleStatus.DOWNLOADING], otherwise null. */
     val downloadProgress: Float? = null,
+    /** True when the model is being unpacked from the APK rather than downloaded. */
+    val installingFromBundle: Boolean = false,
     val error: String? = null,
 ) {
     val isBusy: Boolean

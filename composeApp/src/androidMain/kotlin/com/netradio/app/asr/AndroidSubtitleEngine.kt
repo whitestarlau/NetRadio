@@ -41,7 +41,8 @@ import kotlin.math.exp
  */
 class AndroidSubtitleEngine(
     context: Context,
-    private val models: AsrModelStore = AndroidAsrModelStore(context),
+    private val models: AndroidAsrModelStore = AndroidAsrModelStore(context),
+    private val spec: AsrModelSpec = AndroidAsrModels.default,
 ) : SubtitleEngine {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -94,14 +95,22 @@ class AndroidSubtitleEngine(
         sessionEpoch.value += 1
     }
 
-    override fun isModelInstalled(): Boolean = models.installedFiles(AsrModels.Default) != null
+    override fun isModelInstalled(): Boolean = models.installedFiles(spec) != null
 
     override fun installModel() {
         if (_state.value.isBusy) return
+        val fromBundle = spec.bundledAsset != null && models.hasBundledArchive(spec)
         scope.launch {
-            _state.update { it.copy(status = SubtitleStatus.DOWNLOADING, downloadProgress = 0f, error = null) }
+            _state.update {
+                it.copy(
+                    status = SubtitleStatus.DOWNLOADING,
+                    downloadProgress = 0f,
+                    installingFromBundle = fromBundle,
+                    error = null,
+                )
+            }
             try {
-                models.install(AsrModels.Default) { progress ->
+                models.install(spec) { progress ->
                     _state.update { it.copy(downloadProgress = progress) }
                 }
                 _state.update {
@@ -113,11 +122,12 @@ class AndroidSubtitleEngine(
                 // Re-arm the waiting session so it picks up the freshly installed files.
                 modelEpoch.value += 1
             } catch (failure: Throwable) {
+                Log.e(TAG, "model install failed", failure)
                 _state.update {
                     it.copy(
                         status = SubtitleStatus.FAILED,
                         downloadProgress = null,
-                        error = "字幕模型下载失败：${failure.message ?: "请检查网络"}",
+                        error = "字幕模型安装失败：${failure.message ?: "请检查网络"}",
                     )
                 }
             }
@@ -158,9 +168,14 @@ class AndroidSubtitleEngine(
     }
 
     private suspend fun runSession() {
-        val files = models.installedFiles(AsrModels.Default)
+        val files = models.installedFiles(spec)
         if (files == null) {
-            _state.update { it.copy(status = SubtitleStatus.NEEDS_MODEL, lines = emptyList(), error = null) }
+            if (spec.bundledAsset != null && models.hasBundledArchive(spec)) {
+                // This APK already carries the model: unpack it without asking the user anything.
+                installModel()
+            } else {
+                _state.update { it.copy(status = SubtitleStatus.NEEDS_MODEL, lines = emptyList(), error = null) }
+            }
             return
         }
 

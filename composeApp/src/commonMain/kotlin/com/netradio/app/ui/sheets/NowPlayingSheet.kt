@@ -316,7 +316,8 @@ private fun SubtitlesSection(
     val hint = when (state.status) {
         SubtitleStatus.OFF -> if (enabled) "播放时自动开始识别" else "在本机识别中英文，音频不会上传"
         SubtitleStatus.NEEDS_MODEL -> "首次使用需要下载识别模型"
-        SubtitleStatus.DOWNLOADING -> "正在下载识别模型"
+        SubtitleStatus.DOWNLOADING ->
+            if (state.installingFromBundle) "正在解压预置模型" else "正在下载识别模型"
         SubtitleStatus.LOADING -> "正在加载识别模型…"
         SubtitleStatus.RUNNING -> "正在识别 · 中英双语"
         SubtitleStatus.FAILED -> "字幕暂不可用"
@@ -388,7 +389,10 @@ private fun SubtitlesSection(
                         )
                     }
                     Text(
-                        text = progress?.let { "已下载 ${(it * 100).toInt()}%" } ?: "正在准备下载…",
+                        text = progress?.let {
+                            val percent = (it * 100).toInt()
+                            if (state.installingFromBundle) "已解出 $percent%" else "已下载 $percent%"
+                        } ?: "正在准备…",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
