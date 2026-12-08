@@ -9,6 +9,7 @@ coil = "3.3.0"
 activityCompose = "1.10.1"
 media3 = "1.8.0"
 javacv = "1.5.14"
+commonsCompress = "1.27.1"
 ffmpeg = "8.1.2-1.5.14"
 
 [libraries]
@@ -35,6 +36,7 @@ media3-common = { module = "androidx.media3:media3-common", version.ref = "media
 
 javacv = { module = "org.bytedeco:javacv", version.ref = "javacv" }
 ffmpeg = { module = "org.bytedeco:ffmpeg", version.ref = "ffmpeg" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

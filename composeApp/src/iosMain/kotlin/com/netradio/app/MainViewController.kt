@@ -2,6 +2,7 @@ package com.netradio.app
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.window.ComposeUIViewController
+import com.netradio.app.asr.UnsupportedSubtitleEngine
 import com.netradio.app.data.FavoritesStore
 import com.netradio.app.data.KeyValueStore
 import com.netradio.app.data.RadioRepository
@@ -15,11 +16,17 @@ fun MainViewController() = ComposeUIViewController {
     App(container)
 }
 
-private fun createIosContainer(): AppContainer = AppContainer(
-    repository = RadioRepository(createRadioHttpClient(Darwin.create())),
-    favorites = FavoritesStore(IosKeyValueStore()),
-    player = IosAudioPlayer(),
-)
+private fun createIosContainer(): AppContainer {
+    val settings = IosKeyValueStore()
+    return AppContainer(
+        repository = RadioRepository(createRadioHttpClient(Darwin.create())),
+        favorites = FavoritesStore(settings),
+        player = IosAudioPlayer(),
+        // AVPlayer exposes no PCM, so iOS needs its own pipeline (see docs/asr-research.md).
+        subtitles = UnsupportedSubtitleEngine("iOS 字幕尚未接入"),
+        settings = settings,
+    )
+}
 
 class IosKeyValueStore(
     private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults,

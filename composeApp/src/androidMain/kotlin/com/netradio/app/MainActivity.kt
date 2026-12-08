@@ -25,6 +25,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as NetRadioApplication).container.store.setUiVisible(true)
+    }
+
+    override fun onStop() {
+        (application as NetRadioApplication).container.store.setUiVisible(false)
+        super.onStop()
+    }
+
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==

@@ -1,5 +1,6 @@
 package com.netradio.app.ui.sheets
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,13 +23,17 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,7 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.netradio.app.asr.SubtitleState
+import com.netradio.app.asr.SubtitleStatus
 import com.netradio.app.player.PlaybackState
 import com.netradio.app.ui.components.InfoPill
 import com.netradio.app.ui.components.MessageBanner
@@ -46,11 +55,14 @@ import com.netradio.app.ui.components.StationArtwork
 fun NowPlayingSheet(
     playback: PlaybackState,
     isFavorite: Boolean,
+    subtitles: SubtitleState,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onStop: () -> Unit,
     onRetry: () -> Unit,
+    onToggleSubtitles: () -> Unit,
+    onInstallSubtitleModel: () -> Unit,
 ) {
     val station = playback.station ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -157,6 +169,14 @@ fun NowPlayingSheet(
                 }
                 InfoPill(if (station.isHls) "HLS" else "LIVE", emphasized = station.isHls)
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            SubtitlesSection(
+                state = subtitles,
+                onToggle = onToggleSubtitles,
+                onInstall = onInstallSubtitleModel,
+            )
 
             if (playback.error != null) {
                 Spacer(modifier = Modifier.height(16.dp))
@@ -276,6 +296,148 @@ fun NowPlayingSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/**
+ * Subtitle switch + live lines. Kept inside the now-playing sheet rather than a separate screen:
+ * subtitles are something you glance at while listening, not a destination.
+ */
+@Composable
+private fun SubtitlesSection(
+    state: SubtitleState,
+    onToggle: () -> Unit,
+    onInstall: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val enabled = state.enabled
+    val hint = when (state.status) {
+        SubtitleStatus.OFF -> if (enabled) "播放时自动开始识别" else "在本机识别中英文，音频不会上传"
+        SubtitleStatus.NEEDS_MODEL -> "首次使用需要下载识别模型"
+        SubtitleStatus.DOWNLOADING -> "正在下载识别模型"
+        SubtitleStatus.LOADING -> "正在加载识别模型…"
+        SubtitleStatus.RUNNING -> "正在识别 · 中英双语"
+        SubtitleStatus.FAILED -> "字幕暂不可用"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        ),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Subtitles,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "实时字幕",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = enabled, onCheckedChange = { onToggle() })
+            }
+
+            if (state.status == SubtitleStatus.OFF && state.enabled && state.lines.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                SubtitleLines(state)
+            }
+
+            when (state.status) {
+                SubtitleStatus.OFF -> Unit
+
+                SubtitleStatus.NEEDS_MODEL -> Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "模型约 168 MB，建议在 Wi-Fi 下下载",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onInstall) { Text("下载") }
+                }
+
+                SubtitleStatus.DOWNLOADING -> {
+                    val progress = state.downloadProgress
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (progress == null) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Text(
+                        text = progress?.let { "已下载 ${(it * 100).toInt()}%" } ?: "正在准备下载…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+
+                SubtitleStatus.LOADING -> {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                SubtitleStatus.RUNNING -> {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (state.lines.isEmpty()) {
+                        Text(
+                            text = "等待语音…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        SubtitleLines(state)
+                    }
+                }
+
+                SubtitleStatus.FAILED -> Column(modifier = Modifier.padding(top = 6.dp)) {
+                    Text(
+                        text = state.error ?: "字幕暂不可用",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = onInstall) { Text("重试") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubtitleLines(state: SubtitleState) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        state.lines.forEach { line ->
+            Text(
+                text = line.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface.copy(
+                    alpha = if (line.isFinal) 1f else 0.55f,
+                ),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

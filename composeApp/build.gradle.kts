@@ -18,6 +18,14 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val sherpaOnnxAar = file("libs/sherpa-onnx-2.0.3.aar")
+if (!sherpaOnnxAar.exists()) {
+    logger.warn(
+        "sherpa-onnx AAR is missing (${sherpaOnnxAar.path}). " +
+            "Run scripts/fetch-sherpa-onnx.sh; without it the Android target will not compile.",
+    )
+}
+
 val releaseStoreFile = keystoreProperties.getProperty("storeFile")?.let { rootProject.file(it) }
 val hasReleaseSigning = releaseStoreFile != null && releaseStoreFile.exists()
 
@@ -97,6 +105,10 @@ kotlin {
                 implementation(libs.media3.exoplayer.hls)
                 implementation(libs.media3.session)
                 implementation(libs.media3.common)
+                // sherpa-onnx ships a prebuilt AAR: Kotlin API + JNI + ONNX Runtime for 4 ABIs.
+                implementation(files(sherpaOnnxAar))
+                // Only needed to unpack the .tar.bz2 model archive (no bzip2 in the JDK).
+                implementation(libs.commons.compress)
             }
         }
 

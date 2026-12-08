@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.netradio.app.MainActivity
+import com.netradio.app.asr.PcmTeeProcessor
 import com.netradio.app.data.RADIO_USER_AGENT
 
 /**
@@ -35,6 +36,7 @@ class PlaybackService : MediaSessionService() {
             .setDefaultRequestProperties(mapOf("Icy-MetaData" to "1"))
 
         val exoPlayer = ExoPlayer.Builder(this)
+            .setRenderersFactory(TeeRenderersFactory(this, PcmTeeProcessor()))
             .setMediaSourceFactory(DefaultMediaSourceFactory(IcyTitleDataSourceFactory(httpDataSourceFactory)))
             .setAudioAttributes(
                 AudioAttributes.Builder()

@@ -30,6 +30,7 @@ import com.netradio.app.player.PlaybackState
 @Composable
 fun MiniPlayer(
     playback: PlaybackState,
+    subtitleText: String?,
     onOpen: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onStop: () -> Unit,
@@ -37,7 +38,10 @@ fun MiniPlayer(
 ) {
     val station = playback.station ?: return
 
+    // While subtitles are rolling they are more useful than the ICY song title, and they are
+    // the only line that actually changes every couple of seconds.
     val subtitle = playback.error
+        ?: subtitleText?.takeIf { it.isNotBlank() }
         ?: playback.nowPlaying?.takeIf { it.isNotBlank() }
         ?: station.metaLine.ifBlank { "正在收听" }
 

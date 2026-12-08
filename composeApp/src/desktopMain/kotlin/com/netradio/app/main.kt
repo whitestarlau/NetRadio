@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.netradio.app.asr.UnsupportedSubtitleEngine
 import com.netradio.app.data.FavoritesStore
 import com.netradio.app.data.KeyValueStore
 import com.netradio.app.data.RadioRepository
@@ -29,11 +30,18 @@ fun main() = application {
     }
 }
 
-private fun createDesktopContainer(): AppContainer = AppContainer(
-    repository = RadioRepository(createRadioHttpClient(CIO.create())),
-    favorites = FavoritesStore(PreferencesKeyValueStore()),
-    player = DesktopAudioPlayer(),
-)
+private fun createDesktopContainer(): AppContainer {
+    val settings = PreferencesKeyValueStore()
+    return AppContainer(
+        repository = RadioRepository(createRadioHttpClient(CIO.create())),
+        favorites = FavoritesStore(settings),
+        player = DesktopAudioPlayer(),
+        // Desktop already has decoded PCM in hand; wiring the sherpa-onnx engine here is the
+        // planned next step. Until then the UI honestly reports that subtitles are missing.
+        subtitles = UnsupportedSubtitleEngine("桌面端字幕还在接入中"),
+        settings = settings,
+    )
+}
 
 class PreferencesKeyValueStore(
     private val preferences: Preferences = Preferences.userRoot().node("com/netradio/app"),

@@ -11,6 +11,9 @@ dist/*.apk.idsig
 captures/
 .kotlin/
 
+# Prebuilt native SDK (50 MB): fetch it with scripts/fetch-sherpa-onnx.sh instead of committing it.
+composeApp/libs/*.aar
+
 # Xcode
 iosApp/build/
 xcuserdata/

@@ -1,6 +1,7 @@
 package com.netradio.app
 
 import android.app.Application
+import com.netradio.app.asr.AndroidSubtitleEngine
 import com.netradio.app.data.AndroidKeyValueStore
 import com.netradio.app.data.FavoritesStore
 import com.netradio.app.data.RadioRepository
@@ -15,10 +16,13 @@ class NetRadioApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        val settings = AndroidKeyValueStore(this)
         container = AppContainer(
             repository = RadioRepository(createRadioHttpClient(OkHttp.create())),
-            favorites = FavoritesStore(AndroidKeyValueStore(this)),
+            favorites = FavoritesStore(settings),
             player = AndroidAudioPlayer(this),
+            subtitles = AndroidSubtitleEngine(this),
+            settings = settings,
         )
     }
 }

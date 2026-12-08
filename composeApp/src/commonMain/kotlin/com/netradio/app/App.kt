@@ -52,6 +52,7 @@ fun App(container: AppContainer) {
         val searchState by store.search.collectAsState()
         val favorites by store.favorites.collectAsState()
         val playback by store.playback.collectAsState()
+        val subtitles by store.subtitles.collectAsState()
 
         var tab by remember { mutableStateOf(AppTab.Discover) }
         var showNowPlaying by remember { mutableStateOf(false) }
@@ -83,6 +84,7 @@ fun App(container: AppContainer) {
                         if (playback.station != null) {
                             MiniPlayer(
                                 playback = playback,
+                                subtitleText = subtitles.lines.lastOrNull()?.text,
                                 onOpen = { showNowPlaying = true },
                                 onTogglePlayPause = { store.togglePlayPause() },
                                 onStop = { store.stopPlayback() },
@@ -198,6 +200,7 @@ fun App(container: AppContainer) {
                 NowPlayingSheet(
                     playback = playback,
                     isFavorite = favorites.any { it.stationuuid == playback.station?.stationuuid },
+                    subtitles = subtitles,
                     onDismiss = { showNowPlaying = false },
                     onToggleFavorite = {
                         playback.station?.let { store.toggleFavorite(it) }
@@ -207,6 +210,8 @@ fun App(container: AppContainer) {
                     onRetry = {
                         playback.station?.let { store.toggleStation(it) }
                     },
+                    onToggleSubtitles = { store.toggleSubtitles() },
+                    onInstallSubtitleModel = { store.installSubtitleModel() },
                 )
             }
 

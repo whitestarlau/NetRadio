@@ -15,6 +15,9 @@
 - **收藏**：本地持久化（最多 200 条），杀掉进程重启后依然存在。
 - **播放（Android）**：Media3 ExoPlayer 前台服务播放，通知栏媒体控制，锁屏/蓝牙按键，音频焦点，拔耳机自动暂停，支持 HLS 与明文 HTTP 流；解析 ICY 元数据，实时显示当前曲目。
 - **迷你播放器 / 正在播放页**：封面、均衡器动画、状态、码率胶囊、收藏、暂停/继续、停止、错误重试。
+- **实时字幕（Android）**：**完全本地**的中英双语流式识别——直接把播放器解码后的 PCM 旁路一份喂给
+  sherpa-onnx + X-ASR（0.16B / int8），边说边出字、自带标点，音乐段自动闭嘴。模型按需下载（约 168 MB），
+  不进 APK；不碰麦克风、不需要录音权限、不上传任何音频。架构与选型见 [docs/asr-research.md](docs/asr-research.md)。
 - **播放（桌面）**：FFmpeg 解码（MP3/AAC/OGG/OPUS/HLS），Java Sound 输出；缓冲、断流自动重连、首次连接读取 ICY 节目名。
 - **播放（iOS）**：AVPlayer + AVAudioSession，支持后台音频、锁屏信息与耳机/锁屏远程控制。
 - **三端共享**：同一套 UI、状态机与 `AudioPlayer` 接口，只有音频后端按平台不同。
@@ -35,6 +38,7 @@
 | Coil | 3.3.0 |
 | androidx.activity:activity-compose | 1.10.1 |
 | Media3 | 1.8.0 |
+| sherpa-onnx（本地 ASR） | 2.0.3 |
 | JavaCV / FFmpeg | 1.5.14 / 8.1.2 |
 | AVPlayer / AVAudioSession | 系统自带（iOS 15+） |
 
@@ -53,6 +57,7 @@
 - Android SDK 36，Build Tools 35+
 - `local.properties` 指向 SDK（`sdk.dir=/path/to/Android/sdk`），Android Studio 会自动生成
 - iOS 构建还需要 Xcode 及其命令行工具（Kotlin/Native 首次会下载约 1GB 工具链）
+- Android 首次构建前拉取本地识别 SDK（50 MB，AAR 不入库）：`./scripts/fetch-sherpa-onnx.sh`
 
 ### Android
 
@@ -215,7 +220,9 @@ NetRadio/
 8. **明文 HTTP**：Android 需要 `usesCleartextTraffic`、iOS 需要 ATS 例外，否则大量 `http://` 电台无法播放。
 9. **不做搜索历史、路由返回栈、多语言**：Tab 用简单状态切换；界面只有中文。
 10. 未开启 R8/混淆（`isMinifyEnabled = false`）。若开启，需要为 Media3 与 kotlinx.serialization 补充 keep 规则。
-11. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
+11. **字幕目前只有 Android 端**：桌面端 PCM 现成、接同一套引擎即可；iOS 的 `AVPlayer` 不暴露 PCM，
+    需要另走一条路（详见 [docs/asr-research.md](docs/asr-research.md) §3.3）。字幕只在前台播放时运行。
+12. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
     （或换成自编译的 LGPL-only FFmpeg，或改用 LGPL 的 libVLC）。Android/iOS 不涉及该问题。
 
 ## 平台验证状态
@@ -227,6 +234,7 @@ NetRadio/
 | 缓冲 / 暂停 / 继续 / 停止 | ✅ | ✅ | ✅ 代码就绪 |
 | ICY 节目名 | ✅ | ✅（仅连接时读取） | ❌ AVPlayer 不提供 |
 | 后台 / 锁屏控制 | ✅ 通知栏 + 媒体键 | —（桌面无此概念） | ✅ 代码就绪（Now Playing + 远程指令） |
+| 实时字幕（本地 ASR） | ✅ 模拟器实测（RTF ≈ 0.15） | ❌ 未接入 | ❌ 未接入 |
 
 ## 数据来源声明
 
@@ -243,9 +251,13 @@ NetRadio/
 | --- | --- | --- |
 | ![home](docs/screenshots/android-home.png) | ![japan](docs/screenshots/android-japan.png) | ![search](docs/screenshots/android-search.png) |
 
-| 正在播放 | 收藏 | 国家选择 |
+| 正在播放 | 实时字幕（本地 ASR） | 收藏 |
 | --- | --- | --- |
-| ![nowplaying](docs/screenshots/android-nowplaying.png) | ![favorites](docs/screenshots/android-favorites.png) | ![country](docs/screenshots/android-country-sheet.png) |
+| ![nowplaying](docs/screenshots/android-nowplaying.png) | ![subtitles](docs/screenshots/android-subtitles.png) | ![favorites](docs/screenshots/android-favorites.png) |
+
+| 国家选择 |
+| --- |
+| ![country](docs/screenshots/android-country-sheet.png) |
 
 | 桌面端（深色） | 桌面端正在播放（均衡器 + ICY 节目名） |
 | --- | --- |

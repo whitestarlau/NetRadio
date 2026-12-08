@@ -1,7 +1,11 @@
 package com.netradio.app.presentation
 
+import com.netradio.app.asr.SubtitleEngine
+import com.netradio.app.asr.SubtitleState
+import com.netradio.app.asr.SubtitleStatus
 import com.netradio.app.data.Country
 import com.netradio.app.data.FavoritesStore
+import com.netradio.app.data.KeyValueStore
 import com.netradio.app.data.RadioRepository
 import com.netradio.app.data.Station
 import com.netradio.app.player.AudioPlayer
@@ -11,8 +15,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
@@ -40,6 +49,8 @@ class RadioStore(
     private val repository: RadioRepository,
     private val favoritesStore: FavoritesStore,
     private val player: AudioPlayer,
+    private val subtitleEngine: SubtitleEngine,
+    private val settings: KeyValueStore,
     private val scope: CoroutineScope,
 ) {
 
@@ -52,10 +63,44 @@ class RadioStore(
     val favorites: StateFlow<List<Station>> = favoritesStore.favorites
     val playback: StateFlow<PlaybackState> = player.state
 
+    private val subtitlesEnabled = MutableStateFlow(settings.getString(KEY_SUBTITLES) == "1")
+
+    /** Subtitles are a "watch while listening" feature: no point burning battery in background. */
+    private val uiVisible = MutableStateFlow(true)
+
+    /**
+     * What the UI renders. The engine's own status is "off" whenever the user has not asked
+     * for subtitles, so the switch and the engine can never disagree.
+     */
+    val subtitles: StateFlow<SubtitleState> = combine(subtitlesEnabled, subtitleEngine.state) { enabled, state ->
+        state.copy(
+            enabled = enabled,
+            status = if (enabled) state.status else SubtitleStatus.OFF,
+            // Turning subtitles off must not leave the last sentence on the mini player.
+            lines = if (enabled) state.lines else emptyList(),
+            error = if (enabled) state.error else null,
+        )
+    }.stateIn(scope, SharingStarted.Eagerly, SubtitleState())
+
     private var homeJob: Job? = null
     private var searchJob: Job? = null
 
     init {
+        // Subtitles follow playback: on while something is actually playing, off otherwise.
+        scope.launch {
+            combine(player.state, subtitlesEnabled, uiVisible) { playback, enabled, visible ->
+                enabled && visible && playback.isPlaying &&
+                    playback.station != null && playback.error == null
+            }.distinctUntilChanged().collect { shouldRun ->
+                if (shouldRun) subtitleEngine.start() else subtitleEngine.stop()
+            }
+        }
+        // A new station must not inherit the previous one's sentence.
+        scope.launch {
+            player.state.map { it.station?.stationuuid }.distinctUntilChanged().collect {
+                subtitleEngine.resetSession()
+            }
+        }
         // Countries and the home feed load in parallel; a failing country list is harmless.
         scope.launch { loadCountries() }
         loadHome(keepContent = false)
@@ -131,6 +176,20 @@ class RadioStore(
     fun removeFavorite(stationId: String) = favoritesStore.remove(stationId)
 
     fun isFavorite(stationId: String): Boolean = favoritesStore.isFavorite(stationId)
+
+    fun setSubtitlesEnabled(enabled: Boolean) {
+        subtitlesEnabled.value = enabled
+        runCatching { settings.putString(KEY_SUBTITLES, if (enabled) "1" else "0") }
+    }
+
+    fun toggleSubtitles() = setSubtitlesEnabled(!subtitlesEnabled.value)
+
+    fun installSubtitleModel() = subtitleEngine.installModel()
+
+    /** Called by the platform entry point when the app comes to / leaves the foreground. */
+    fun setUiVisible(visible: Boolean) {
+        uiVisible.value = visible
+    }
 
     fun surpriseMe() {
         scope.launch {
@@ -220,5 +279,6 @@ class RadioStore(
 
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 400L
+        const val KEY_SUBTITLES = "netradio.subtitles.v1"
     }
 }
