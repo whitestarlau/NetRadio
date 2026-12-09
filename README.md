@@ -18,6 +18,9 @@
 - **实时字幕（Android）**：**完全本地**的中英双语流式识别——直接把播放器解码后的 PCM 旁路一份喂给
   sherpa-onnx + X-ASR（0.16B / int8），边说边出字、自带标点，音乐段自动闭嘴。模型按需下载（约 168 MB），
   不进 APK；不碰麦克风、不需要录音权限、不上传任何音频。架构与选型见 [docs/asr-research.md](docs/asr-research.md)。
+- **点词查义（Android）**：字幕里**点任意英文单词**，就地弹出音标、词性和中文释义；点动词/形容词变形会
+  告诉你它来自哪个原形（"wants → want 的第三人称单数"），点这行提示可以跳到原形。词典**离线**内置在
+  安装包里（ECDICT 裁剪版，4.4 MB / 5.8 万词 + 3.2 万词形），不联网、不需要任何 API Key。
 - **播放（桌面）**：FFmpeg 解码（MP3/AAC/OGG/OPUS/HLS），Java Sound 输出；缓冲、断流自动重连、首次连接读取 ICY 节目名。
 - **播放（iOS）**：AVPlayer + AVAudioSession，支持后台音频、锁屏信息与耳机/锁屏远程控制。
 - **三端共享**：同一套 UI、状态机与 `AudioPlayer` 接口，只有音频后端按平台不同。
@@ -39,6 +42,7 @@
 | androidx.activity:activity-compose | 1.10.1 |
 | Media3 | 1.8.0 |
 | sherpa-onnx（本地 ASR） | 2.0.3 |
+| ECDICT（离线英汉词典数据，MIT） | 词条数据快照 |
 | JavaCV / FFmpeg | 1.5.14 / 8.1.2 |
 | AVPlayer / AVAudioSession | 系统自带（iOS 15+） |
 
@@ -187,13 +191,16 @@ NetRadio/
 │       │   ├── App.kt             # 三 Tab 外壳、MiniPlayer、Sheet/Dialog 挂载
 │       │   ├── AppContainer.kt    # 手动装配 + close()
 │       │   ├── data/              # Station、Country、HttpClient、KeyValueStore、FavoritesStore、RadioRepository
+│       │   ├── dictionary/        # Dictionary（TSV 二分查找 + 词形回退）
 │       │   ├── player/            # PlaybackState、AudioPlayer、UnsupportedAudioPlayer
 │       │   ├── presentation/      # RadioStore（HomeUiState / SearchUiState）
-│       │   └── ui/                # Formatting、AboutDialog、theme、components、screens、sheets
+│       │   ├── ui/                # Formatting、AboutDialog、theme、components、screens、sheets
+│       │   └── composeResources/  # files/dict.base.tsv、files/dict.infl.tsv（点词查义的数据）
 │       ├── androidMain/           # Application、MainActivity、AndroidKeyValueStore、
 │       │                          # AndroidAudioPlayer（Media3）、PlaybackService、Manifest、res
 │       ├── desktopMain/           # main.kt（Window + Preferences 存储）、DesktopAudioPlayer（FFmpeg + Java Sound）
 │       └── iosMain/               # MainViewController.kt、IosAudioPlayer（AVPlayer + Now Playing）
+├── scripts/                       # fetch-sherpa-onnx.sh、fetch-model.sh、build-dict.py（生成词典数据）
 ├── iosApp/                        # 可直接打开的 Xcode 工程（Info.plist 含 ATS / 后台音频）
 └── dist/                          # 打包产物
 ```
@@ -209,6 +216,31 @@ NetRadio/
 - 不做磁盘缓存，每次刷新都走网络。
 
 ---
+
+## 点词查义（离线词典）
+
+字幕里的每个英文词都可以点。设计上有三个不得不做的取舍：
+
+1. **数据只留“会听到的词”**。ECDICT 全量是 77 万条 / 63 MB，而广播里出现的词九成在常用词区间。
+   [scripts/build-dict.py](scripts/build-dict.py) 按“BNC/COCA 词频 ≤ 6 万 或 柯林斯星级 或 牛津3000 或 考试大纲标签”
+   裁剪，再补一份手写口语词表（gonna / wanna / yep…，这些词 ECDICT 从来没排过频），得到
+   **5.8 万词头 + 3.2 万词形，4.4 MB**（`dict.base.tsv` 3.7 MB + `dict.infl.tsv` 0.6 MB）。
+   两个文件都提交进仓库，clone 下来就能离线构建；要更新数据就重跑脚本（会自动下载 ECDICT 到 `build/`）。
+2. **查词不建 map**。两份 TSV 按词头排序，`Dictionary` 直接在原始 UTF-8 字节上二分查找（每行只记一个
+   起始偏移），所以内存 ≈ 文件本身 + 每行 4 字节，约 5 MB；首次点词在后台线程加载，之后每次查词是微秒级。
+3. **词形两段回退**。先查词形表（`dict.infl.tsv`，来自 ECDICT 的 `exchange` 字段，覆盖 went/mice/thought 这类
+   不规则变形），再落到后缀规则（-s/-ed/-ing/-er/-est，含双写与还原 e）。原形词义 + “want 的第三人称单数”
+   一行提示，点提示可跳到原形。
+
+浮窗挂在**点击瞬间**这个词的屏幕坐标上（窗口像素，做了边界钳制，下方放不下就翻到上方）。
+字幕末尾那行是不断被改写的临时结果，所以浮窗快照的是词本身，不跟随重排；只有那一行整体被挤出三行窗口时才关闭。
+
+| 点词 | 未收录 |
+| --- | --- |
+| ![wordlookup](docs/screenshots/android-word-lookup.png) | ![missing](docs/screenshots/android-word-lookup-missing.png) |
+
+数据来源：**ECDICT**（<https://github.com/skywind3000/ECDICT>，仓库协议 MIT；词条本身汇自 cdict 等公开词典，
+公开分发前建议像 FFmpeg 那条一样自行核对一遍来源义务）。
 
 ## 音频播放实现
 
@@ -241,7 +273,11 @@ NetRadio/
     解压后把 165 MB 落在 `filesDir`，所以 APK 大 + 数据目录也大，只推荐给"不想联网下载"的用户。
 12. **字幕目前只有 Android 端**：桌面端 PCM 现成、接同一套引擎即可；iOS 的 `AVPlayer` 不暴露 PCM，
     需要另走一条路（详见 [docs/asr-research.md](docs/asr-research.md) §3.3）。字幕只在前台播放时运行。
-13. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
+    点词查义的代码在 `commonMain`，所以字幕一接上，桌面/iOS 自动可用。
+13. **离线词典的边界**：人名、缩写、网络俚语、专有名词大概率查不到，卡片会明确说“未收录”而不是空着。
+    要提覆盖率只能换全量 ECDICT（+8.5 MB APK、首次加载 1.5–3 秒、常驻 30 MB+），当前取舍不划算。
+14. **只认英文**：ECDICT 是英→中，所以字幕里识别出的中文词点了没反应（不是 bug）。要支持得另挂 CC-CEDICT（约 +5 MB）。
+15. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
     （或换成自编译的 LGPL-only FFmpeg，或改用 LGPL 的 libVLC）。Android/iOS 不涉及该问题。
 
 ## 平台验证状态
@@ -254,6 +290,7 @@ NetRadio/
 | ICY 节目名 | ✅ | ✅（仅连接时读取） | ❌ AVPlayer 不提供 |
 | 后台 / 锁屏控制 | ✅ 通知栏 + 媒体键 | —（桌面无此概念） | ✅ 代码就绪（Now Playing + 远程指令） |
 | 实时字幕（本地 ASR） | ✅ 模拟器实测（RTF ≈ 0.15） | ❌ 未接入 | ❌ 未接入 |
+| 点词查义（离线词典） | ✅ 模拟器实测 | ⏳ 随字幕一起可用 | ⏳ 随字幕一起可用 |
 
 ## 数据来源声明
 
@@ -273,6 +310,10 @@ NetRadio/
 | 正在播放 | 实时字幕（本地 ASR） | 收藏 |
 | --- | --- | --- |
 | ![nowplaying](docs/screenshots/android-nowplaying.png) | ![subtitles](docs/screenshots/android-subtitles.png) | ![favorites](docs/screenshots/android-favorites.png) |
+
+| 点词查义（含词形提示） | 词典未收录 |
+| --- | --- |
+| ![wordlookup](docs/screenshots/android-word-lookup.png) | ![lookup-missing](docs/screenshots/android-word-lookup-missing.png) |
 
 | 国家选择 |
 | --- |

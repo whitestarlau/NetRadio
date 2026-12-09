@@ -36,19 +36,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.netradio.app.asr.SubtitleState
 import com.netradio.app.asr.SubtitleStatus
+import com.netradio.app.dictionary.Dictionary
 import com.netradio.app.player.PlaybackState
 import com.netradio.app.ui.components.InfoPill
 import com.netradio.app.ui.components.MessageBanner
 import com.netradio.app.ui.components.StationArtwork
+import com.netradio.app.ui.components.TappedWord
+import com.netradio.app.ui.components.TappableWordsText
+import com.netradio.app.ui.components.WordPopup
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +66,7 @@ fun NowPlayingSheet(
     playback: PlaybackState,
     isFavorite: Boolean,
     subtitles: SubtitleState,
+    dictionary: Dictionary,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -174,6 +185,7 @@ fun NowPlayingSheet(
 
             SubtitlesSection(
                 state = subtitles,
+                dictionary = dictionary,
                 onToggle = onToggleSubtitles,
                 onInstall = onInstallSubtitleModel,
             )
@@ -308,6 +320,7 @@ fun NowPlayingSheet(
 @Composable
 private fun SubtitlesSection(
     state: SubtitleState,
+    dictionary: Dictionary,
     onToggle: () -> Unit,
     onInstall: () -> Unit,
     modifier: Modifier = Modifier,
@@ -358,7 +371,7 @@ private fun SubtitlesSection(
 
             if (state.status == SubtitleStatus.OFF && state.enabled && state.lines.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                SubtitleLines(state)
+                SubtitleLines(state, dictionary)
             }
 
             when (state.status) {
@@ -413,7 +426,7 @@ private fun SubtitlesSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        SubtitleLines(state)
+                        SubtitleLines(state, dictionary)
                     }
                 }
 
@@ -430,18 +443,55 @@ private fun SubtitlesSection(
     }
 }
 
+/**
+ * The live sentences. Every English word is tappable: a tap opens a small card with the Chinese
+ * gloss for that word (offline dictionary, see [com.netradio.app.dictionary.Dictionary]).
+ *
+ * The card is anchored to where the word was when it was tapped, not to the line: the trailing
+ * hypothesis keeps being rewritten, and the sentences rotate, so following the text would make
+ * the card jump around or point at a different word.
+ */
 @Composable
-private fun SubtitleLines(state: SubtitleState) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        state.lines.forEach { line ->
-            Text(
-                text = line.text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(
-                    alpha = if (line.isFinal) 1f else 0.55f,
-                ),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+private fun SubtitleLines(state: SubtitleState, dictionary: Dictionary) {
+    var parentOrigin by remember { mutableStateOf(Offset.Zero) }
+    var selection by remember { mutableStateOf<TappedWord?>(null) }
+
+    // A tapped line can be pushed out of the three visible lines; close the card with it.
+    // The trailing hypothesis being rewritten is *not* a reason to close: the word the user
+    // asked about is still on screen, just inside fresher text.
+    LaunchedEffect(state.lines) {
+        val current = selection ?: return@LaunchedEffect
+        if (state.lines.none { it.id == current.lineId }) selection = null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coordinates -> parentOrigin = coordinates.localToWindow(Offset.Zero) },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            state.lines.forEach { line ->
+                TappableWordsText(
+                    text = line.text,
+                    lineId = line.id,
+                    color = MaterialTheme.colorScheme.onSurface.copy(
+                        alpha = if (line.isFinal) 1f else 0.55f,
+                    ),
+                    highlight = selection
+                        ?.takeIf { it.lineId == line.id && it.sourceText == line.text }
+                        ?.range,
+                    onWordTap = { tapped -> selection = tapped },
+                )
+            }
+        }
+
+        val current = selection
+        if (current != null) {
+            WordPopup(
+                selection = current,
+                parentOrigin = parentOrigin,
+                dictionary = dictionary,
+                onDismiss = { selection = null },
             )
         }
     }

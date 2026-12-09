@@ -201,6 +201,7 @@ fun App(container: AppContainer) {
                     playback = playback,
                     isFavorite = favorites.any { it.stationuuid == playback.station?.stationuuid },
                     subtitles = subtitles,
+                    dictionary = store.dictionary,
                     onDismiss = { showNowPlaying = false },
                     onToggleFavorite = {
                         playback.station?.let { store.toggleFavorite(it) }

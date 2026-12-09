@@ -8,6 +8,7 @@ import com.netradio.app.data.FavoritesStore
 import com.netradio.app.data.KeyValueStore
 import com.netradio.app.data.RadioRepository
 import com.netradio.app.data.Station
+import com.netradio.app.dictionary.Dictionary
 import com.netradio.app.player.AudioPlayer
 import com.netradio.app.player.PlaybackState
 import kotlinx.coroutines.CancellationException
@@ -52,6 +53,8 @@ class RadioStore(
     private val subtitleEngine: SubtitleEngine,
     private val settings: KeyValueStore,
     private val scope: CoroutineScope,
+    /** Loaded lazily on the first word tap; see dictionary/Dictionary.kt. */
+    val dictionary: Dictionary = Dictionary(),
 ) {
 
     private val _home = MutableStateFlow(HomeUiState())
