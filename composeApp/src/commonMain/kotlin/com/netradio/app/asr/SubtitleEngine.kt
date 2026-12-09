@@ -32,7 +32,12 @@ interface SubtitleEngine {
     fun release()
 
     companion object {
-        const val MAX_LINES = 4
+        /**
+         * Sentences kept in [state]. The compact now-playing card renders only the tail of this
+         * history; the fullscreen caption view uses all of it, so it has to be deep enough to
+         * fill a tall screen instead of showing four rows and stopping.
+         */
+        const val MAX_LINES = 24
         const val SAMPLE_RATE = 16_000
     }
 }

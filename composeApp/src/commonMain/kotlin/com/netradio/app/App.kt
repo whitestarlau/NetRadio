@@ -35,6 +35,7 @@ import com.netradio.app.ui.screens.FavoritesScreen
 import com.netradio.app.ui.screens.HomeScreen
 import com.netradio.app.ui.screens.SearchScreen
 import com.netradio.app.ui.sheets.CountryPickerSheet
+import com.netradio.app.ui.sheets.FullscreenSubtitlesDialog
 import com.netradio.app.ui.sheets.NowPlayingSheet
 import com.netradio.app.ui.theme.NetRadioTheme
 
@@ -56,6 +57,7 @@ fun App(container: AppContainer) {
 
         var tab by remember { mutableStateOf(AppTab.Discover) }
         var showNowPlaying by remember { mutableStateOf(false) }
+        var showFullscreenSubtitles by remember { mutableStateOf(false) }
         var showCountryPicker by remember { mutableStateOf(false) }
         var showAbout by remember { mutableStateOf(false) }
 
@@ -63,6 +65,8 @@ fun App(container: AppContainer) {
             if (playback.station == null) {
                 showNowPlaying = false
             }
+            // The reader belongs to the station that was playing when it was opened.
+            showFullscreenSubtitles = false
         }
 
         val background = MaterialTheme.colorScheme.background
@@ -213,6 +217,16 @@ fun App(container: AppContainer) {
                     },
                     onToggleSubtitles = { store.toggleSubtitles() },
                     onInstallSubtitleModel = { store.installSubtitleModel() },
+                    onExpandSubtitles = { showFullscreenSubtitles = true },
+                )
+            }
+
+            if (showFullscreenSubtitles && playback.station != null) {
+                FullscreenSubtitlesDialog(
+                    subtitles = subtitles,
+                    dictionary = store.dictionary,
+                    stationName = playback.station?.displayName.orEmpty(),
+                    onDismiss = { showFullscreenSubtitles = false },
                 )
             }
 

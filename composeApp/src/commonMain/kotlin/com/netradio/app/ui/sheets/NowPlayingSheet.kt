@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -36,22 +38,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,12 +53,10 @@ import com.netradio.app.asr.SubtitleStatus
 import com.netradio.app.dictionary.Dictionary
 import com.netradio.app.player.PlaybackState
 import com.netradio.app.ui.components.InfoPill
+import com.netradio.app.ui.components.LiveCaptionViewport
 import com.netradio.app.ui.components.MessageBanner
 import com.netradio.app.ui.components.StationArtwork
-import com.netradio.app.ui.components.TappedWord
 import com.netradio.app.ui.components.TappableLine
-import com.netradio.app.ui.components.TappableWordsText
-import com.netradio.app.ui.components.WordPopup
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +72,7 @@ fun NowPlayingSheet(
     onRetry: () -> Unit,
     onToggleSubtitles: () -> Unit,
     onInstallSubtitleModel: () -> Unit,
+    onExpandSubtitles: () -> Unit,
 ) {
     val station = playback.station ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -195,6 +187,7 @@ fun NowPlayingSheet(
                 dictionary = dictionary,
                 onToggle = onToggleSubtitles,
                 onInstall = onInstallSubtitleModel,
+                onExpand = onExpandSubtitles,
             )
 
             if (playback.error != null) {
@@ -330,6 +323,7 @@ private fun SubtitlesSection(
     dictionary: Dictionary,
     onToggle: () -> Unit,
     onInstall: () -> Unit,
+    onExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val enabled = state.enabled
@@ -372,6 +366,19 @@ private fun SubtitlesSection(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (enabled) {
+                    IconButton(
+                        onClick = onExpand,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Fullscreen,
+                            contentDescription = "全屏字幕",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 Switch(checked = enabled, onCheckedChange = { onToggle() })
             }
@@ -454,6 +461,13 @@ private fun SubtitlesSection(
 private const val SUBTITLE_VIEWPORT_ROWS = 4
 
 /**
+ * The compact card is only four rows tall, so it never needs more than four recent sentences.
+ * The state retains a longer history for the fullscreen view; feeding all of it to this small
+ * viewport would make Compose re-layout thousands of hidden characters on every partial result.
+ */
+private const val COMPACT_CAPTION_SENTENCES = 4
+
+/**
  * The live sentences. Every English word is tappable: a tap opens a small card with the Chinese
  * gloss for that word (offline dictionary, see [com.netradio.app.dictionary.Dictionary]).
  *
@@ -463,76 +477,24 @@ private const val SUBTITLE_VIEWPORT_ROWS = 4
  */
 @Composable
 private fun SubtitleLines(state: SubtitleState, dictionary: Dictionary) {
-    var parentOrigin by remember { mutableStateOf(Offset.Zero) }
-    var selection by remember { mutableStateOf<TappedWord?>(null) }
-
-    // A tapped line can be pushed out of the visible lines; close the card with it.
-    // The trailing hypothesis being rewritten is *not* a reason to close: the word the user
-    // asked about is still on screen, just inside fresher text.
-    LaunchedEffect(state.lines) {
-        val current = selection ?: return@LaunchedEffect
-        if (state.lines.none { it.id == current.lineId }) selection = null
-    }
-
     val style = MaterialTheme.typography.bodyMedium
     val rowHeight = with(LocalDensity.current) {
         val lineHeight = style.lineHeight
         (if (lineHeight != TextUnit.Unspecified) lineHeight else 20.sp).toDp()
     }
     val viewportHeight = rowHeight * SUBTITLE_VIEWPORT_ROWS
-    val tappableLines = remember(state.lines) {
-        state.lines.map { line -> TappableLine(line.id, line.text, line.isFinal) }
+    val lines = remember(state.lines) {
+        state.lines
+            .takeLast(COMPACT_CAPTION_SENTENCES)
+            .map { line -> TappableLine(line.id, line.text, line.isFinal) }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(viewportHeight)
-            .onGloballyPositioned { coordinates -> parentOrigin = coordinates.localToWindow(Offset.Zero) },
-    ) {
-        if (state.lines.isEmpty()) {
-            Text(
-                text = "等待语音…",
-                style = style,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.TopStart),
-            )
-        } else {
-            Layout(
-                content = {
-                    TappableWordsText(
-                        lines = tappableLines,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        highlight = selection,
-                        onWordTap = { tapped -> selection = tapped },
-                        style = style,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(viewportHeight)
-                    .clipToBounds(),
-            ) { measurables, constraints ->
-                val content = measurables.first().measure(
-                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
-                )
-                // Top-aligned while the block fits; once it overflows, pin the bottom so the
-                // newest lines stay visible and the oldest rows are clipped away.
-                val y = (constraints.maxHeight - content.height).coerceAtMost(0)
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    content.place(0, y)
-                }
-            }
-        }
-
-        val current = selection
-        if (current != null) {
-            WordPopup(
-                selection = current,
-                parentOrigin = parentOrigin,
-                dictionary = dictionary,
-                onDismiss = { selection = null },
-            )
-        }
-    }
+    LiveCaptionViewport(
+        lines = lines,
+        style = style,
+        color = MaterialTheme.colorScheme.onSurface,
+        viewportHeight = viewportHeight,
+        dictionary = dictionary,
+        emptyText = "等待语音…",
+    )
 }

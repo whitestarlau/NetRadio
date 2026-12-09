@@ -445,6 +445,7 @@ androidMain/playback/
 commonMain/ui + presentation/
   RadioStore：字幕开关持久化、跟随播放启停、切台重置、前台可见性门控
   NowPlayingSheet：开关 + 下载进度 + 4 行字幕（部分结果半透明）
+  FullscreenSubtitles：全屏字幕阅读，行数随屏幕高度自适应
   MiniPlayer：副标题行优先显示最新一句字幕
 ```
 
