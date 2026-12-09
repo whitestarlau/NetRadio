@@ -47,8 +47,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.netradio.app.asr.SubtitleState
 import com.netradio.app.asr.SubtitleStatus
 import com.netradio.app.dictionary.Dictionary
@@ -419,15 +422,7 @@ private fun SubtitlesSection(
 
                 SubtitleStatus.RUNNING -> {
                     Spacer(modifier = Modifier.height(8.dp))
-                    if (state.lines.isEmpty()) {
-                        Text(
-                            text = "等待语音…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        SubtitleLines(state, dictionary)
-                    }
+                    SubtitleLines(state, dictionary)
                 }
 
                 SubtitleStatus.FAILED -> Column(modifier = Modifier.padding(top = 6.dp)) {
@@ -444,6 +439,18 @@ private fun SubtitlesSection(
 }
 
 /**
+ * How many text rows the live caption area reserves. The area keeps this exact height for as
+ * long as subtitles are running, so the sheet does not grow (and shove the artwork and controls
+ * upwards) when the first few sentences arrive.
+ *
+ * Sentences are clamped to one row each: the ASR emits sentence-sized chunks, and letting each
+ * one wrap to three rows made the card up to nine rows tall. The newest sentence sits at the
+ * bottom; older ones scroll out of the fixed viewport.
+ */
+private const val SUBTITLE_VIEWPORT_ROWS = 4
+private val SubtitleRowSpacing = 4.dp
+
+/**
  * The live sentences. Every English word is tappable: a tap opens a small card with the Chinese
  * gloss for that word (offline dictionary, see [com.netradio.app.dictionary.Dictionary]).
  *
@@ -456,7 +463,7 @@ private fun SubtitleLines(state: SubtitleState, dictionary: Dictionary) {
     var parentOrigin by remember { mutableStateOf(Offset.Zero) }
     var selection by remember { mutableStateOf<TappedWord?>(null) }
 
-    // A tapped line can be pushed out of the three visible lines; close the card with it.
+    // A tapped line can be pushed out of the visible lines; close the card with it.
     // The trailing hypothesis being rewritten is *not* a reason to close: the word the user
     // asked about is still on screen, just inside fresher text.
     LaunchedEffect(state.lines) {
@@ -464,24 +471,51 @@ private fun SubtitleLines(state: SubtitleState, dictionary: Dictionary) {
         if (state.lines.none { it.id == current.lineId }) selection = null
     }
 
+    val style = MaterialTheme.typography.bodyMedium
+    // +2dp leaves room for font padding/descenders, so a one-row caption never overflows the
+    // reserved slot and nudges the layout.
+    val rowHeight = with(LocalDensity.current) {
+        val lineHeight = style.lineHeight
+        (if (lineHeight != TextUnit.Unspecified) lineHeight else 20.sp).toDp() + 2.dp
+    }
+    val viewportHeight = rowHeight * SUBTITLE_VIEWPORT_ROWS +
+        SubtitleRowSpacing * (SUBTITLE_VIEWPORT_ROWS - 1)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .height(viewportHeight)
             .onGloballyPositioned { coordinates -> parentOrigin = coordinates.localToWindow(Offset.Zero) },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            state.lines.forEach { line ->
-                TappableWordsText(
-                    text = line.text,
-                    lineId = line.id,
-                    color = MaterialTheme.colorScheme.onSurface.copy(
-                        alpha = if (line.isFinal) 1f else 0.55f,
-                    ),
-                    highlight = selection
-                        ?.takeIf { it.lineId == line.id && it.sourceText == line.text }
-                        ?.range,
-                    onWordTap = { tapped -> selection = tapped },
-                )
+        if (state.lines.isEmpty()) {
+            Text(
+                text = "等待语音…",
+                style = style,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(SubtitleRowSpacing),
+            ) {
+                state.lines.takeLast(SUBTITLE_VIEWPORT_ROWS).forEach { line ->
+                    TappableWordsText(
+                        text = line.text,
+                        lineId = line.id,
+                        color = MaterialTheme.colorScheme.onSurface.copy(
+                            alpha = if (line.isFinal) 1f else 0.55f,
+                        ),
+                        highlight = selection
+                            ?.takeIf { it.lineId == line.id && it.sourceText == line.text }
+                            ?.range,
+                        onWordTap = { tapped -> selection = tapped },
+                        style = style,
+                        maxLines = 1,
+                    )
+                }
             }
         }
 

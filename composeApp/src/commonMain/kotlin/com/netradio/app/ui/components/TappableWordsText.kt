@@ -54,6 +54,7 @@ fun TappableWordsText(
     onWordTap: (TappedWord) -> Unit,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
+    maxLines: Int = 3,
 ) {
     val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
     val highlightText = MaterialTheme.colorScheme.primary
@@ -83,7 +84,7 @@ fun TappableWordsText(
         text = annotated,
         style = style,
         color = color,
-        maxLines = 3,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { layoutResult = it },
         modifier = modifier

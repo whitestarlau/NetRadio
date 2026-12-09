@@ -32,7 +32,7 @@ interface SubtitleEngine {
     fun release()
 
     companion object {
-        const val MAX_LINES = 3
+        const val MAX_LINES = 4
         const val SAMPLE_RATE = 16_000
     }
 }
