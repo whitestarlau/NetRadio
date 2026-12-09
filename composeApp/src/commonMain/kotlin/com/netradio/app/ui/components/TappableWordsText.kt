@@ -22,6 +22,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 
 /**
  * A word the listener tapped: what it says, where it says it, and where on screen it sits
@@ -38,7 +39,20 @@ data class TappedWord(
 )
 
 /**
- * One line of subtitle text where every English word can be tapped.
+ * One sentence inside the live caption block. The id is stable across rewrites, so a tapped
+ * word can be tied to the sentence it came from.
+ */
+data class TappableLine(
+    val id: Long,
+    val text: String,
+    val isFinal: Boolean,
+)
+
+/**
+ * The live caption block: one flowing text where every English word can be tapped.
+ *
+ * Lines are joined with newlines, so Compose wraps each sentence naturally. The caller decides
+ * how much of the block is visible; this composable never ellipsizes or drops content.
  *
  * Taps are resolved through [TextLayoutResult.getOffsetForPosition], i.e. Compose's own glyph
  * geometry, so a tap lands on the character under the finger even with proportional fonts.
@@ -47,30 +61,53 @@ data class TappedWord(
  */
 @Composable
 fun TappableWordsText(
-    text: String,
-    lineId: Long,
+    lines: List<TappableLine>,
     color: Color,
-    highlight: IntRange?,
+    highlight: TappedWord?,
     onWordTap: (TappedWord) -> Unit,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
-    maxLines: Int = 3,
+    partialAlpha: Float = 0.55f,
 ) {
     val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
     val highlightText = MaterialTheme.colorScheme.primary
 
+    val text = remember(lines) { lines.joinToString("\n") { it.text } }
+    val starts = remember(lines) { lineStarts(lines) }
+
     // A trailing partial hypothesis replaces the text under our feet, so an out-of-range
     // highlight from the previous text must be dropped rather than crash the layout.
-    val safeHighlight = highlight?.takeIf { !it.isEmpty() && it.first in text.indices && it.last in text.indices }
+    val highlightRange = remember(lines, highlight) {
+        val tapped = highlight ?: return@remember null
+        val index = lines.indexOfFirst { it.id == tapped.lineId && it.text == tapped.sourceText }
+        if (index < 0) return@remember null
+        val lineLength = lines[index].text.length
+        if (tapped.range.first !in 0 until lineLength || tapped.range.last !in 0 until lineLength) {
+            return@remember null
+        }
+        val start = starts[index]
+        (start + tapped.range.first)..(start + tapped.range.last)
+    }
 
-    val annotated = remember(text, safeHighlight, highlightColor, highlightText) {
+    val annotated = remember(text, lines, highlightRange, color, partialAlpha, highlightColor, highlightText) {
         buildAnnotatedString {
-            append(text)
-            if (safeHighlight != null) {
+            lines.forEachIndexed { index, line ->
+                if (index > 0) append('\n')
+                withStyle(
+                    SpanStyle(
+                        color = color.copy(
+                            alpha = color.alpha * if (line.isFinal) 1f else partialAlpha,
+                        ),
+                    ),
+                ) {
+                    append(line.text)
+                }
+            }
+            if (highlightRange != null) {
                 addStyle(
                     SpanStyle(background = highlightColor, color = highlightText),
-                    safeHighlight.first,
-                    safeHighlight.last + 1,
+                    highlightRange.first,
+                    highlightRange.last + 1,
                 )
             }
         }
@@ -84,31 +121,50 @@ fun TappableWordsText(
         text = annotated,
         style = style,
         color = color,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
+        // Captions scroll rather than truncate: the viewport clips the top when the block grows.
+        overflow = TextOverflow.Clip,
         onTextLayout = { layoutResult = it },
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coordinates -> originOnScreen = coordinates.localToWindow(Offset.Zero) }
-            .pointerInput(text) {
+            .pointerInput(text, starts) {
                 detectTapGestures { position ->
                     val layout = layoutResult ?: return@detectTapGestures
                     if (text.isEmpty()) return@detectTapGestures
-                    val range = wordRangeAt(text, layout.getOffsetForPosition(position)) ?: return@detectTapGestures
-                    val anchor = wordBounds(layout, range, originOnScreen) ?: return@detectTapGestures
+                    val tappedRange = wordRangeAt(text, layout.getOffsetForPosition(position))
+                        ?: return@detectTapGestures
+                    val lineIndex = starts.indexOfLast { it <= tappedRange.first }
+                    val line = lines.getOrNull(lineIndex) ?: return@detectTapGestures
+                    val start = starts[lineIndex]
+                    val localRange = (tappedRange.first - start)..(tappedRange.last - start)
+                    if (localRange.first !in line.text.indices || localRange.last !in line.text.indices) {
+                        return@detectTapGestures
+                    }
+                    val anchor = wordBounds(layout, tappedRange, originOnScreen)
+                        ?: return@detectTapGestures
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onWordTap(
                         TappedWord(
-                            word = text.substring(range.first, range.last + 1),
-                            range = range,
+                            word = text.substring(tappedRange.first, tappedRange.last + 1),
+                            range = localRange,
                             anchor = anchor,
-                            lineId = lineId,
-                            sourceText = text,
+                            lineId = line.id,
+                            sourceText = line.text,
                         ),
                     )
                 }
             },
     )
+}
+
+/** Character offset where each line starts in the joined text (lines are separated by "\n"). */
+private fun lineStarts(lines: List<TappableLine>): List<Int> {
+    var offset = 0
+    return lines.map { line ->
+        val start = offset
+        offset += line.text.length + 1
+        start
+    }
 }
 
 /** Character range of the word around [offset], or null when the tap missed a word. */

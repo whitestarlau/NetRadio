@@ -43,12 +43,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +63,7 @@ import com.netradio.app.ui.components.InfoPill
 import com.netradio.app.ui.components.MessageBanner
 import com.netradio.app.ui.components.StationArtwork
 import com.netradio.app.ui.components.TappedWord
+import com.netradio.app.ui.components.TappableLine
 import com.netradio.app.ui.components.TappableWordsText
 import com.netradio.app.ui.components.WordPopup
 
@@ -441,14 +445,13 @@ private fun SubtitlesSection(
 /**
  * How many text rows the live caption area reserves. The area keeps this exact height for as
  * long as subtitles are running, so the sheet does not grow (and shove the artwork and controls
- * upwards) when the first few sentences arrive.
+ * upwards) as sentences arrive.
  *
- * Sentences are clamped to one row each: the ASR emits sentence-sized chunks, and letting each
- * one wrap to three rows made the card up to nine rows tall. The newest sentence sits at the
- * bottom; older ones scroll out of the fixed viewport.
+ * Sentences wrap normally. Captions start at the top of the viewport; once the transcript is
+ * taller than the viewport, the whole block moves up so the newest text stays visible and the
+ * oldest rows are clipped away.
  */
 private const val SUBTITLE_VIEWPORT_ROWS = 4
-private val SubtitleRowSpacing = 4.dp
 
 /**
  * The live sentences. Every English word is tappable: a tap opens a small card with the Chinese
@@ -472,14 +475,14 @@ private fun SubtitleLines(state: SubtitleState, dictionary: Dictionary) {
     }
 
     val style = MaterialTheme.typography.bodyMedium
-    // +2dp leaves room for font padding/descenders, so a one-row caption never overflows the
-    // reserved slot and nudges the layout.
     val rowHeight = with(LocalDensity.current) {
         val lineHeight = style.lineHeight
-        (if (lineHeight != TextUnit.Unspecified) lineHeight else 20.sp).toDp() + 2.dp
+        (if (lineHeight != TextUnit.Unspecified) lineHeight else 20.sp).toDp()
     }
-    val viewportHeight = rowHeight * SUBTITLE_VIEWPORT_ROWS +
-        SubtitleRowSpacing * (SUBTITLE_VIEWPORT_ROWS - 1)
+    val viewportHeight = rowHeight * SUBTITLE_VIEWPORT_ROWS
+    val tappableLines = remember(state.lines) {
+        state.lines.map { line -> TappableLine(line.id, line.text, line.isFinal) }
+    }
 
     Box(
         modifier = Modifier
@@ -492,29 +495,32 @@ private fun SubtitleLines(state: SubtitleState, dictionary: Dictionary) {
                 text = "等待语音…",
                 style = style,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.CenterStart),
+                modifier = Modifier.align(Alignment.TopStart),
             )
         } else {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(SubtitleRowSpacing),
-            ) {
-                state.lines.takeLast(SUBTITLE_VIEWPORT_ROWS).forEach { line ->
+            Layout(
+                content = {
                     TappableWordsText(
-                        text = line.text,
-                        lineId = line.id,
-                        color = MaterialTheme.colorScheme.onSurface.copy(
-                            alpha = if (line.isFinal) 1f else 0.55f,
-                        ),
-                        highlight = selection
-                            ?.takeIf { it.lineId == line.id && it.sourceText == line.text }
-                            ?.range,
+                        lines = tappableLines,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        highlight = selection,
                         onWordTap = { tapped -> selection = tapped },
                         style = style,
-                        maxLines = 1,
                     )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(viewportHeight)
+                    .clipToBounds(),
+            ) { measurables, constraints ->
+                val content = measurables.first().measure(
+                    constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity),
+                )
+                // Top-aligned while the block fits; once it overflows, pin the bottom so the
+                // newest lines stay visible and the oldest rows are clipped away.
+                val y = (constraints.maxHeight - content.height).coerceAtMost(0)
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    content.place(0, y)
                 }
             }
         }
