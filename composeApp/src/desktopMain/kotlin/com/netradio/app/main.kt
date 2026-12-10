@@ -38,7 +38,10 @@ private fun createDesktopContainer(): AppContainer {
         player = DesktopAudioPlayer(),
         // Desktop already has decoded PCM in hand; wiring the sherpa-onnx engine here is the
         // planned next step. Until then the UI honestly reports that subtitles are missing.
-        subtitles = UnsupportedSubtitleEngine("桌面端字幕还在接入中"),
+        subtitles = UnsupportedSubtitleEngine(
+            reasonZh = "桌面端字幕还在接入中",
+            reasonEn = "Desktop subtitles are still in progress",
+        ),
         settings = settings,
     )
 }

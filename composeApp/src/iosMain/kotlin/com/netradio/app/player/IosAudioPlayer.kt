@@ -63,7 +63,7 @@ class IosAudioPlayer : AudioPlayer {
 
     override fun toggle(station: Station) {
         if (station.streamUrl.isBlank()) {
-            _state.value = PlaybackState(station = station, error = "这个电台没有可用的音频地址")
+            _state.value = PlaybackState(station = station, error = PlaybackError.NO_STREAM)
             return
         }
 
@@ -128,7 +128,7 @@ class IosAudioPlayer : AudioPlayer {
 
         val url = NSURL.URLWithString(station.streamUrl)
         if (url == null) {
-            _state.value = PlaybackState(station = station, error = "这个电台没有可用的音频地址")
+            _state.value = PlaybackState(station = station, error = PlaybackError.NO_STREAM)
             return
         }
 
@@ -247,32 +247,32 @@ class IosAudioPlayer : AudioPlayer {
         center.nowPlayingInfo = info
     }
 
-    private fun mapError(description: String?): String {
+    private fun mapError(description: String?): PlaybackError {
         val text = description?.lowercase().orEmpty()
         return when {
             text.contains("transport security") || text.contains("secure connection") ->
-                "这个电台的地址被系统安全策略拦截"
+                PlaybackError.BLOCKED_BY_POLICY
 
             text.contains("timed out") ||
                 text.contains("timeout") ||
                 text.contains("network connection") ||
                 text.contains("not connected") ->
-                "连接电台超时，请检查网络或换一个电台"
+                PlaybackError.CONNECTION_TIMEOUT
 
             text.contains("404") ||
                 text.contains("403") ||
                 text.contains("not found") ||
                 text.contains("server") ||
                 text.contains("http") ->
-                "电台源暂时不可用，可能已经失效"
+                PlaybackError.SOURCE_UNAVAILABLE
 
             text.contains("format") ||
                 text.contains("codec") ||
                 text.contains("decode") ||
                 text.contains("unsupported") ->
-                "这个电台的音频格式暂不支持"
+                PlaybackError.UNSUPPORTED_FORMAT
 
-            else -> "无法播放这个电台，可能源地址已经失效"
+            else -> PlaybackError.UNPLAYABLE
         }
     }
 

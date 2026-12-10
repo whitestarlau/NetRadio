@@ -1,5 +1,6 @@
 package com.netradio.app.data
 
+import com.netradio.app.i18n.AppLocale
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -33,7 +34,7 @@ data class Station(
         get() = urlResolved.ifBlank { url }
 
     val displayName: String
-        get() = name.trim().ifBlank { "未知电台" }
+        get() = name.trim().ifBlank { AppLocale.tr("未知电台", "Unknown station") }
 
     val tagList: List<String>
         get() = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }

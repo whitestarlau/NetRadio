@@ -23,7 +23,10 @@ private fun createIosContainer(): AppContainer {
         favorites = FavoritesStore(settings),
         player = IosAudioPlayer(),
         // AVPlayer exposes no PCM, so iOS needs its own pipeline (see docs/asr-research.md).
-        subtitles = UnsupportedSubtitleEngine("iOS 字幕尚未接入"),
+        subtitles = UnsupportedSubtitleEngine(
+            reasonZh = "iOS 字幕尚未接入",
+            reasonEn = "Subtitles aren't available on iOS yet",
+        ),
         settings = settings,
     )
 }

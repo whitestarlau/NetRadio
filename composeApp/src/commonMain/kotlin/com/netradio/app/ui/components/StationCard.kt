@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.netradio.app.data.Station
+import com.netradio.app.i18n.LocalStrings
 import com.netradio.app.player.PlaybackState
 
 enum class StationCardAction {
@@ -44,6 +45,7 @@ fun StationCard(
     onClick: () -> Unit,
     onAction: (() -> Unit)? = null,
 ) {
+    val strings = LocalStrings.current
     val isCurrent = playback.station?.stationuuid == station.stationuuid
     val isPlaying = isCurrent && playback.isPlaying
     val isBuffering = isCurrent && playback.isBuffering
@@ -96,7 +98,8 @@ fun StationCard(
                 Spacer(modifier = Modifier.height(3.dp))
 
                 Text(
-                    text = currentError ?: station.metaLine.ifBlank { "网络电台" },
+                    text = currentError?.let(strings::playbackError)
+                        ?: station.metaLine.ifBlank { strings.networkRadio },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (currentError != null) {
                         MaterialTheme.colorScheme.error
@@ -120,7 +123,7 @@ fun StationCard(
                         InfoPill("HLS")
                     }
                     if (isBuffering) {
-                        InfoPill("缓冲中", emphasized = true)
+                        InfoPill(strings.buffering, emphasized = true)
                     }
                 }
             }
@@ -137,7 +140,7 @@ fun StationCard(
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Favorite,
-                            contentDescription = "取消收藏",
+                            contentDescription = strings.removeFavorite,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(20.dp),
                         )
@@ -169,13 +172,13 @@ fun StationCard(
                             )
                             isPlaying -> Icon(
                                 imageVector = Icons.Rounded.Pause,
-                                contentDescription = "暂停",
+                                contentDescription = strings.pause,
                                 tint = foreground,
                                 modifier = Modifier.size(22.dp),
                             )
                             else -> Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "播放",
+                                contentDescription = strings.play,
                                 tint = foreground,
                                 modifier = Modifier.size(24.dp),
                             )

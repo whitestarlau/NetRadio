@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.netradio.app.i18n.LocalStrings
 import com.netradio.app.player.PlaybackState
 
 @Composable
@@ -37,13 +38,14 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val station = playback.station ?: return
+    val strings = LocalStrings.current
 
     // While subtitles are rolling they are more useful than the ICY song title, and they are
     // the only line that actually changes every couple of seconds.
-    val subtitle = playback.error
+    val subtitle = playback.error?.let(strings::playbackError)
         ?: subtitleText?.takeIf { it.isNotBlank() }
         ?: playback.nowPlaying?.takeIf { it.isNotBlank() }
-        ?: station.metaLine.ifBlank { "正在收听" }
+        ?: station.metaLine.ifBlank { strings.listening }
 
     Surface(
         onClick = onOpen,
@@ -99,13 +101,13 @@ fun MiniPlayer(
                         )
                         playback.isPlaying -> Icon(
                             imageVector = Icons.Rounded.Pause,
-                            contentDescription = "暂停",
+                            contentDescription = strings.pause,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(21.dp),
                         )
                         else -> Icon(
                             imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "播放",
+                            contentDescription = strings.play,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(23.dp),
                         )
@@ -124,7 +126,7 @@ fun MiniPlayer(
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "停止播放",
+                        contentDescription = strings.stop,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )

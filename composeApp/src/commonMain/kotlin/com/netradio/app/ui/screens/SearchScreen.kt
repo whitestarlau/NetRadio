@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.netradio.app.data.Station
+import com.netradio.app.i18n.LocalStrings
 import com.netradio.app.player.PlaybackState
 import com.netradio.app.presentation.SearchUiState
 import com.netradio.app.ui.components.ErrorState
@@ -62,6 +63,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
+    val strings = LocalStrings.current
 
     Column(
         modifier = modifier
@@ -80,12 +82,12 @@ fun SearchScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "搜索",
+                            text = strings.searchTitle,
                             style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "按名称或流派寻找电台",
+                            text = strings.searchSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -108,7 +110,7 @@ fun SearchScreen(
                     singleLine = true,
                     placeholder = {
                         Text(
-                            text = "例如：jazz、新闻、lofi",
+                            text = strings.searchPlaceholder,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                         )
@@ -126,7 +128,7 @@ fun SearchScreen(
                             IconButton(onClick = { onQueryChange("") }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "清空",
+                                    contentDescription = strings.clear,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -178,7 +180,7 @@ fun SearchScreen(
                             )
                             Spacer(modifier = Modifier.size(8.dp))
                             Text(
-                                text = "正在搜索…",
+                                text = strings.searching,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -189,12 +191,12 @@ fun SearchScreen(
                     }
                 }
 
-                state.error != null -> {
+                state.hasError -> {
                     item(key = "search-error") {
                         ErrorState(
-                            title = "搜索没有完成",
-                            message = state.error,
-                            actionLabel = "重试",
+                            title = strings.searchFailedTitle,
+                            message = strings.searchLoadError,
+                            actionLabel = strings.retry,
                             onAction = onRetry,
                             searchFocused = true,
                         )
@@ -204,8 +206,8 @@ fun SearchScreen(
                 state.results.isEmpty() && state.hasSearched -> {
                     item(key = "search-empty") {
                         ErrorState(
-                            title = "没有找到相关电台",
-                            message = "换一个关键词，或试试搜索流派，比如 jazz、lofi、news。",
+                            title = strings.searchEmptyTitle,
+                            message = strings.searchEmptyMessage,
                             searchFocused = true,
                         )
                     }
@@ -218,13 +220,13 @@ fun SearchScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "找到 ${state.results.size} 个电台",
+                                text = strings.resultCount(state.results.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = "按热度排序",
+                                text = strings.sortedByPopularity,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -245,6 +247,7 @@ fun SearchScreen(
 
 @Composable
 private fun SearchGuidance(onSuggestionClick: (String) -> Unit) {
+    val strings = LocalStrings.current
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -262,19 +265,19 @@ private fun SearchGuidance(onSuggestionClick: (String) -> Unit) {
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "找到你的频道",
+            text = strings.searchGuidanceTitle,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "搜索电台名称或流派。Radio Browser\n收录了来自 190 多个国家的电台。",
+            text = strings.searchGuidanceBody,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = "试试这些",
+            text = strings.tryThese,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )

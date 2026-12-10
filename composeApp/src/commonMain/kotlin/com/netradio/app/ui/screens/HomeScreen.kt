@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.netradio.app.data.Station
+import com.netradio.app.i18n.LocalStrings
 import com.netradio.app.player.PlaybackState
 import com.netradio.app.presentation.HomeUiState
 import com.netradio.app.ui.countryLabel
@@ -56,20 +57,18 @@ import com.netradio.app.ui.components.SectionHeader
 import com.netradio.app.ui.components.StationCard
 import com.netradio.app.ui.components.StationSkeletonCard
 
-private data class GenreOption(val tag: String?, val label: String)
-
-private val GENRES = listOf(
-    GenreOption(null, "全部"),
-    GenreOption("jazz", "爵士"),
-    GenreOption("classical", "古典"),
-    GenreOption("rock", "摇滚"),
-    GenreOption("pop", "流行"),
-    GenreOption("electronic", "电子"),
-    GenreOption("news", "新闻"),
-    GenreOption("ambient", "氛围"),
-    GenreOption("hip hop", "嘻哈"),
-    GenreOption("oldies", "老歌"),
-    GenreOption("talk", "脱口秀"),
+private val GENRE_TAGS = listOf<String?>(
+    null,
+    "jazz",
+    "classical",
+    "rock",
+    "pop",
+    "electronic",
+    "news",
+    "ambient",
+    "hip hop",
+    "oldies",
+    "talk",
 )
 
 @Composable
@@ -86,9 +85,10 @@ fun HomeScreen(
     onSurpriseMe: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     val popularSubtitle = state.selectedCountry?.let { country ->
-        "${countryLabel(country)} · 按收听热度排序"
-    } ?: "按全球收听热度排序"
+        strings.countryPopularity(countryLabel(country, strings))
+    } ?: strings.globalPopularity
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -118,8 +118,8 @@ fun HomeScreen(
 
         item(key = "genreHeader") {
             SectionHeader(
-                title = "按流派探索",
-                subtitle = "挑一种心情，换个世界",
+                title = strings.exploreByGenre,
+                subtitle = strings.exploreByGenreSubtitle,
             )
         }
 
@@ -128,12 +128,12 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                items(GENRES, key = { it.label }) { genre ->
-                    val selected = state.selectedTag == genre.tag
+                items(GENRE_TAGS, key = { it ?: "all" }) { tag ->
+                    val selected = state.selectedTag == tag
                     FilterChip(
                         selected = selected,
-                        onClick = { onSelectTag(genre.tag) },
-                        label = { Text(genre.label) },
+                        onClick = { onSelectTag(tag) },
+                        label = { Text(strings.genreName(tag)) },
                         shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -148,12 +148,12 @@ fun HomeScreen(
 
         item(key = "popularHeader") {
             SectionHeader(
-                title = "热门电台",
+                title = strings.popularStations,
                 subtitle = popularSubtitle,
                 trailing = {
                     AssistChip(
                         onClick = onOpenCountryPicker,
-                        label = { Text(countryLabel(state.selectedCountry)) },
+                        label = { Text(countryLabel(state.selectedCountry, strings)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Public,
@@ -178,12 +178,12 @@ fun HomeScreen(
                 }
             }
 
-            state.error != null && state.stations.isEmpty() -> {
+            state.hasError && state.stations.isEmpty() -> {
                 item(key = "error") {
                     ErrorState(
-                        title = "暂时听不到声音",
-                        message = state.error,
-                        actionLabel = "重新加载",
+                        title = strings.homeErrorTitle,
+                        message = strings.homeLoadError,
+                        actionLabel = strings.reload,
                         onAction = onRefresh,
                     )
                 }
@@ -192,18 +192,18 @@ fun HomeScreen(
             state.stations.isEmpty() -> {
                 item(key = "empty") {
                     ErrorState(
-                        title = "这里还很安静",
-                        message = "这个筛选条件下暂时没有可用电台",
+                        title = strings.homeEmptyTitle,
+                        message = strings.homeEmptyMessage,
                     )
                 }
             }
 
             else -> {
-                if (state.error != null) {
+                if (state.hasError) {
                     item(key = "banner") {
                         MessageBanner(
-                            message = state.error,
-                            actionLabel = "重试",
+                            message = strings.homeLoadError,
+                            actionLabel = strings.retry,
                             onAction = onRefresh,
                         )
                     }
@@ -221,12 +221,12 @@ fun HomeScreen(
         item(key = "footer") {
             Column(modifier = Modifier.padding(top = 10.dp)) {
                 Text(
-                    text = "数据由 Radio Browser 社区提供 · 音频流来自各电台",
+                    text = strings.footerData,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "NetRadio 0.1 · Kotlin Multiplatform",
+                    text = strings.footerVersion,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 )
@@ -241,6 +241,7 @@ private fun HomeHeader(
     onRefresh: () -> Unit,
     onAbout: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     Row(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -259,13 +260,13 @@ private fun HomeHeader(
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "发现好声音",
+                text = strings.discoverTitle,
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "从 6 万多个电台里，找到此刻的频道",
+                text = strings.discoverSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -281,7 +282,7 @@ private fun HomeHeader(
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "刷新",
+                        contentDescription = strings.refresh,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -289,7 +290,7 @@ private fun HomeHeader(
             IconButton(onClick = onAbout) {
                 Icon(
                     imageVector = Icons.Rounded.Info,
-                    contentDescription = "关于",
+                    contentDescription = strings.about,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -299,6 +300,7 @@ private fun HomeHeader(
 
 @Composable
 private fun SearchEntry(onClick: () -> Unit) {
+    val strings = LocalStrings.current
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
@@ -318,7 +320,7 @@ private fun SearchEntry(onClick: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "搜索电台、流派或国家",
+                text = strings.searchEntry,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -335,6 +337,7 @@ private fun SearchEntry(onClick: () -> Unit) {
 
 @Composable
 private fun HeroCard(onSurpriseMe: () -> Unit) {
+    val strings = LocalStrings.current
     val heroShape = RoundedCornerShape(28.dp)
     Box(
         modifier = Modifier
@@ -395,7 +398,7 @@ private fun HeroCard(onSurpriseMe: () -> Unit) {
 
             Column {
                 Text(
-                    text = "把世界调到\n你的频道",
+                    text = strings.heroTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     lineHeight = 33.sp,
@@ -422,7 +425,7 @@ private fun HeroCard(onSurpriseMe: () -> Unit) {
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "随便听听",
+                                text = strings.surpriseMe,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = Color(0xFF22150A),
                             )
@@ -430,7 +433,7 @@ private fun HeroCard(onSurpriseMe: () -> Unit) {
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "全球直播 · 无需登录",
+                        text = strings.heroBadge,
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.75f),
                     )

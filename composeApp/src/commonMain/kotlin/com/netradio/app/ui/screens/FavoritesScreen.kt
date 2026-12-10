@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.netradio.app.data.Station
+import com.netradio.app.i18n.LocalStrings
 import com.netradio.app.player.PlaybackState
 import com.netradio.app.ui.components.StationCard
 import com.netradio.app.ui.components.StationCardAction
@@ -43,6 +44,7 @@ fun FavoritesScreen(
     onGoDiscover: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -56,15 +58,15 @@ fun FavoritesScreen(
         item(key = "favorites-header") {
             Column(modifier = Modifier.padding(top = 0.dp)) {
                 Text(
-                    text = "收藏",
+                    text = strings.tabFavorites,
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = if (favorites.isEmpty()) {
-                        "把喜欢的电台留在这里"
+                        strings.favoritesSubtitleEmpty
                     } else {
-                        "${favorites.size} 个电台，随时回来听"
+                        strings.favoritesSubtitleCount(favorites.size)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -93,6 +95,7 @@ fun FavoritesScreen(
 
 @Composable
 private fun EmptyFavorites(onGoDiscover: () -> Unit) {
+    val strings = LocalStrings.current
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
@@ -120,20 +123,20 @@ private fun EmptyFavorites(onGoDiscover: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "还没有收藏",
+                text = strings.favoritesEmptyTitle,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "遇到喜欢的电台时，打开正在播放页面点一下爱心，就能在这里找到它。",
+                text = strings.favoritesEmptyMessage,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(18.dp))
             Button(onClick = onGoDiscover, shape = RoundedCornerShape(50)) {
-                Text("去发现电台")
+                Text(strings.goDiscover)
             }
         }
     }

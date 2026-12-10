@@ -4,7 +4,7 @@
 [Radio Browser](https://www.radio-browser.info/) 社区目录（免注册、无需 API Key）。
 **三端都能真正出声**：Android 用 Media3/ExoPlayer，桌面用 FFmpeg（JavaCV）+ Java Sound，iOS 用系统 AVPlayer。
 
-界面为中文，暖奶油底色 + 珊瑚橙主色，支持系统深色模式。
+界面支持**中文 / English**，默认跟随系统语言，也可以在设置页手动切换；暖奶油底色 + 珊瑚橙主色，支持系统深色模式。
 
 ---
 
@@ -24,6 +24,7 @@
   安装包里（ECDICT 裁剪版，4.4 MB / 5.8 万词 + 3.2 万词形），不联网、不需要任何 API Key。
 - **播放（桌面）**：FFmpeg 解码（MP3/AAC/OGG/OPUS/HLS），Java Sound 输出；缓冲、断流自动重连、首次连接读取 ICY 节目名。
 - **播放（iOS）**：AVPlayer + AVAudioSession，支持后台音频、锁屏信息与耳机/锁屏远程控制。
+- **多语言与设置**：完整的中文 / English 界面文案；语言偏好持久化，默认跟随系统，设置页可随时切换并立即生效。
 - **三端共享**：同一套 UI、状态机与 `AudioPlayer` 接口，只有音频后端按平台不同。
 
 ---
@@ -189,13 +190,14 @@ NetRadio/
 │   ├── build.gradle.kts           # KMP targets、依赖、Android、签名、桌面打包
 │   └── src/
 │       ├── commonMain/kotlin/com/netradio/app/
-│       │   ├── App.kt             # 三 Tab 外壳、MiniPlayer、Sheet/Dialog 挂载
+│       │   ├── App.kt             # 四 Tab 外壳、语言 Provider、MiniPlayer、Sheet/Dialog 挂载
 │       │   ├── AppContainer.kt    # 手动装配 + close()
 │       │   ├── data/              # Station、Country、HttpClient、KeyValueStore、FavoritesStore、RadioRepository
 │       │   ├── dictionary/        # Dictionary（TSV 二分查找 + 词形回退）
-│       │   ├── player/            # PlaybackState、AudioPlayer、UnsupportedAudioPlayer
-│       │   ├── presentation/      # RadioStore（HomeUiState / SearchUiState）
-│       │   ├── ui/                # Formatting、AboutDialog、theme、components、screens、sheets
+│       │   ├── i18n/              # AppLanguage（系统语言检测）、AppStrings（中/英文案）、LocalStrings
+│       │   ├── player/            # PlaybackState、PlaybackError、AudioPlayer、UnsupportedAudioPlayer
+│       │   ├── presentation/      # RadioStore（HomeUiState / SearchUiState / 语言偏好）
+│       │   ├── ui/                # Formatting、AboutDialog、theme、components、screens（含 SettingsScreen）、sheets
 │       │   └── composeResources/  # files/dict.base.tsv、files/dict.infl.tsv（点词查义的数据）
 │       ├── androidMain/           # Application、MainActivity、AndroidKeyValueStore、
 │       │                          # AndroidAudioPlayer（Media3）、PlaybackService、Manifest、res
@@ -268,7 +270,7 @@ NetRadio/
 6. **部分电台无声**：目录里有大量失效源；应用会显示「电台源暂时不可用，可能已经失效」之类的提示，换一个即可。
 7. **通知封面**：部分 favicon 有 301 重定向，Media3 通知可能回退默认图标；应用内 Coil 封面正常。
 8. **明文 HTTP**：Android 需要 `usesCleartextTraffic`、iOS 需要 ATS 例外，否则大量 `http://` 电台无法播放。
-9. **不做搜索历史、路由返回栈、多语言**：Tab 用简单状态切换；界面只有中文。
+9. **不做搜索历史、路由返回栈**：Tab 用简单状态切换；设置页目前只包含语言与关于，暂未提供主题、音质等选项。
 10. 未开启 R8/混淆（`isMinifyEnabled = false`）。若开启，需要为 Media3 与 kotlinx.serialization 补充 keep 规则。
 11. **`bundled` 变体首次开字幕要解压 128 MB 归档**（约 30–90 秒，视设备而定），期间界面显示"正在解压预置模型"；
     解压后把 165 MB 落在 `filesDir`，所以 APK 大 + 数据目录也大，只推荐给"不想联网下载"的用户。
@@ -276,6 +278,7 @@ NetRadio/
     需要另走一条路（详见 [docs/asr-research.md](docs/asr-research.md) §3.3）。字幕只在前台播放时运行。
     点词查义的代码在 `commonMain`，所以字幕一接上，桌面/iOS 自动可用。
 13. **离线词典的边界**：人名、缩写、网络俚语、专有名词大概率查不到，卡片会明确说“未收录”而不是空着。
+16. **英文界面下的点词查义**：UI 文案会切换为英文，但离线词典仍是 ECDICT 的英→中数据，释义本身保持中文。
     要提覆盖率只能换全量 ECDICT（+8.5 MB APK、首次加载 1.5–3 秒、常驻 30 MB+），当前取舍不划算。
 14. **只认英文**：ECDICT 是英→中，所以字幕里识别出的中文词点了没反应（不是 bug）。要支持得另挂 CC-CEDICT（约 +5 MB）。
 15. **许可**：桌面端 FFmpeg 来自 JavaCV 的预编译包，通常带 GPL 组件；自己使用没问题，公开分发安装包前请确认 GPL 义务
@@ -286,6 +289,7 @@ NetRadio/
 | 能力 | Android | 桌面 | iOS |
 | --- | --- | --- | --- |
 | 浏览 / 搜索 / 收藏 | ✅ 模拟器实测 | ✅ 实跑 + 离屏截图 | ✅ 编译通过 |
+| 中文 / English 切换（跟随系统 + 手动） | ✅ 编译 + 单元测试 | ✅ 编译 + 单元测试 | ✅ 编译通过 |
 | 真正出声 | ✅ 实机模拟器播放 | ✅ PCM 峰值 16914/32767，能播 | ⚠️ 编译链接通过，未跑通运行时 |
 | 缓冲 / 暂停 / 继续 / 停止 | ✅ | ✅ | ✅ 代码就绪 |
 | ICY 节目名 | ✅ | ✅（仅连接时读取） | ❌ AVPlayer 不提供 |

@@ -1,5 +1,6 @@
 package com.netradio.app.asr
 
+import com.netradio.app.i18n.AppLocale
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -123,7 +124,9 @@ class AndroidAsrModelStore(context: Context) : AsrModelStore {
             }
             val response = connection.responseCode
             if (response !in 200..299) {
-                throw IllegalStateException("下载失败：HTTP $response")
+                throw IllegalStateException(
+                    AppLocale.tr("下载失败：HTTP $response", "Download failed: HTTP $response"),
+                )
             }
 
             val total = connection.contentLengthLong
@@ -193,7 +196,9 @@ class AndroidAsrModelStore(context: Context) : AsrModelStore {
 
         if (installedFiles(spec) == null) {
             target.deleteRecursively()
-            throw IllegalStateException("模型文件不完整，请重试")
+            throw IllegalStateException(
+                AppLocale.tr("模型文件不完整，请重试", "The model files are incomplete. Try again."),
+            )
         }
     }
 

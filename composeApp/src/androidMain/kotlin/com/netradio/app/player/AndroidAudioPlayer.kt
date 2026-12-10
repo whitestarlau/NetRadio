@@ -68,7 +68,7 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
-                error = mapErrorToMessage(error.errorCode),
+                error = mapPlaybackError(error.errorCode),
             )
         }
     }
@@ -90,7 +90,7 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
         if (station.streamUrl.isBlank()) {
             _state.value = PlaybackState(
                 station = station,
-                error = "这个电台没有可用的音频地址",
+                error = PlaybackError.NO_STREAM,
             )
             return
         }
@@ -209,7 +209,7 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
                         _state.value = _state.value.copy(
                             isPlaying = false,
                             isBuffering = false,
-                            error = "无法连接播放服务，请重启应用后重试",
+                            error = PlaybackError.SERVICE_UNAVAILABLE,
                         )
                     }
             },
@@ -232,7 +232,7 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
         if (uri.isBlank()) {
             _state.value = PlaybackState(
                 station = station,
-                error = "这个电台没有可用的音频地址",
+                error = PlaybackError.NO_STREAM,
             )
             return
         }
@@ -274,28 +274,28 @@ class AndroidAudioPlayer(context: Context) : AudioPlayer {
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
-                error = "无法播放这个电台，可能源地址已经失效",
+                error = PlaybackError.UNPLAYABLE,
             )
         }
     }
 
-    private fun mapErrorToMessage(errorCode: Int): String = when (errorCode) {
+    private fun mapPlaybackError(errorCode: Int): PlaybackError = when (errorCode) {
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
         PlaybackException.ERROR_CODE_TIMEOUT,
-        -> "连接电台超时，请检查网络或换一个电台"
+        -> PlaybackError.CONNECTION_TIMEOUT
 
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
-        -> "电台源暂时不可用，可能已经失效"
+        -> PlaybackError.SOURCE_UNAVAILABLE
 
         PlaybackException.ERROR_CODE_DECODING_FAILED,
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
         PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
-        -> "这个电台的音频格式暂不支持"
+        -> PlaybackError.UNSUPPORTED_FORMAT
 
-        else -> "无法播放这个电台，可能源地址已经失效"
+        else -> PlaybackError.UNPLAYABLE
     }
 }

@@ -18,7 +18,7 @@ data class WordEntry(
     val partOfSpeech: String?,
     val translation: String,
     val baseForm: String? = null,
-    val formLabel: String? = null,
+    val formLabel: WordForm? = null,
 )
 
 /**
@@ -75,7 +75,7 @@ class Dictionary {
         // 2. Possessive / contraction the tables may not carry: "people's" → people.
         if (word.endsWith("'s") && word.length > 3) {
             val stem = word.dropLast(2)
-            base.find(stem)?.let { return entryOf(base, it, word, stem, "所有格") }
+            base.find(stem)?.let { return entryOf(base, it, word, stem, WordForm.POSSESSIVE) }
         }
 
         // 3. Irregular inflection recorded by the data build: "went" → go past tense.
@@ -83,7 +83,7 @@ class Dictionary {
             val lemma = infl.field(line, 1)
             if (lemma.isEmpty()) return@let
             base.find(lemma)?.let { row ->
-                return entryOf(base, row, word, lemma, FORM_LABELS[infl.field(line, 2)] ?: "变形")
+                return entryOf(base, row, word, lemma, FORM_LABELS[infl.field(line, 2)] ?: WordForm.INFLECTION)
             }
         }
 
@@ -99,7 +99,7 @@ class Dictionary {
         line: Int,
         tapped: String,
         baseForm: String? = null,
-        formLabel: String? = null,
+        formLabel: WordForm? = null,
     ): WordEntry {
         val translation = table.field(line, 2)
         val (partOfSpeech, remainder) = splitPartOfSpeech(translation)
@@ -117,15 +117,15 @@ class Dictionary {
         const val BASE_FILE = "files/dict.base.tsv"
         const val INFL_FILE = "files/dict.infl.tsv"
 
-        /** ECDICT's `exchange` type letters → the label shown in the popup. */
+        /** ECDICT's `exchange` type letters → the grammatical form shown in the popup. */
         val FORM_LABELS = mapOf(
-            "p" to "过去式",
-            "d" to "过去分词",
-            "i" to "现在分词",
-            "3" to "第三人称单数",
-            "r" to "比较级",
-            "t" to "最高级",
-            "s" to "复数",
+            "p" to WordForm.PAST,
+            "d" to WordForm.PAST_PARTICIPLE,
+            "i" to WordForm.PRESENT_PARTICIPLE,
+            "3" to WordForm.THIRD_PERSON_SINGULAR,
+            "r" to WordForm.COMPARATIVE,
+            "t" to WordForm.SUPERLATIVE,
+            "s" to WordForm.PLURAL,
         )
 
         /**
@@ -170,35 +170,35 @@ class Dictionary {
          * Only reached when the word is in neither table, so a wrong guess can only ever turn
          * a miss into a near-miss ("skills" → skill / 复数).
          */
-        fun stemCandidates(word: String): List<Pair<String, String>> {
-            val out = ArrayList<Pair<String, String>>(8)
-            fun add(candidate: String, label: String) {
-                if (candidate.length >= 2 && candidate != word) out.add(candidate to label)
+        fun stemCandidates(word: String): List<Pair<String, WordForm>> {
+            val out = ArrayList<Pair<String, WordForm>>(8)
+            fun add(candidate: String, form: WordForm) {
+                if (candidate.length >= 2 && candidate != word) out.add(candidate to form)
             }
             fun undouble(stem: String): String {
                 val last = stem.length - 1
                 return if (stem.length > 3 && stem[last] == stem[last - 1]) stem.dropLast(1) else ""
             }
-            if (word.endsWith("ies") && word.length > 4) add(word.dropLast(3) + "y", "复数")
-            if (word.endsWith("es") && word.length > 3) add(word.dropLast(2), "复数")
-            if (word.endsWith("s") && !word.endsWith("ss") && word.length > 3) add(word.dropLast(1), "复数")
+            if (word.endsWith("ies") && word.length > 4) add(word.dropLast(3) + "y", WordForm.PLURAL)
+            if (word.endsWith("es") && word.length > 3) add(word.dropLast(2), WordForm.PLURAL)
+            if (word.endsWith("s") && !word.endsWith("ss") && word.length > 3) add(word.dropLast(1), WordForm.PLURAL)
             if (word.endsWith("ing") && word.length > 5) {
                 val stem = word.dropLast(3)
-                add(stem, "现在分词")
-                add(stem + "e", "现在分词")
-                add(undouble(stem), "现在分词")
+                add(stem, WordForm.PRESENT_PARTICIPLE)
+                add(stem + "e", WordForm.PRESENT_PARTICIPLE)
+                add(undouble(stem), WordForm.PRESENT_PARTICIPLE)
             }
-            if (word.endsWith("ied") && word.length > 4) add(word.dropLast(3) + "y", "过去式")
+            if (word.endsWith("ied") && word.length > 4) add(word.dropLast(3) + "y", WordForm.PAST)
             if (word.endsWith("ed") && word.length > 4) {
                 val stem = word.dropLast(2)
-                add(stem, "过去式")
-                add(stem + "e", "过去式")
-                add(undouble(stem), "过去式")
+                add(stem, WordForm.PAST)
+                add(stem + "e", WordForm.PAST)
+                add(undouble(stem), WordForm.PAST)
             }
-            if (word.endsWith("ier") && word.length > 4) add(word.dropLast(3) + "y", "比较级")
-            if (word.endsWith("er") && word.length > 4) add(word.dropLast(2), "比较级")
-            if (word.endsWith("iest") && word.length > 5) add(word.dropLast(4) + "y", "最高级")
-            if (word.endsWith("est") && word.length > 5) add(word.dropLast(3), "最高级")
+            if (word.endsWith("ier") && word.length > 4) add(word.dropLast(3) + "y", WordForm.COMPARATIVE)
+            if (word.endsWith("er") && word.length > 4) add(word.dropLast(2), WordForm.COMPARATIVE)
+            if (word.endsWith("iest") && word.length > 5) add(word.dropLast(4) + "y", WordForm.SUPERLATIVE)
+            if (word.endsWith("est") && word.length > 5) add(word.dropLast(3), WordForm.SUPERLATIVE)
             return out
         }
     }

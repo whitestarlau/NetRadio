@@ -9,6 +9,9 @@ import com.netradio.app.data.KeyValueStore
 import com.netradio.app.data.RadioRepository
 import com.netradio.app.data.Station
 import com.netradio.app.dictionary.Dictionary
+import com.netradio.app.i18n.AppLanguage
+import com.netradio.app.i18n.AppLocale
+import com.netradio.app.i18n.detectSystemLanguage
 import com.netradio.app.player.AudioPlayer
 import com.netradio.app.player.PlaybackState
 import kotlinx.coroutines.CancellationException
@@ -32,7 +35,7 @@ data class HomeUiState(
     val selectedTag: String? = null,
     val selectedCountry: Country? = null,
     val countries: List<Country> = emptyList(),
-    val error: String? = null,
+    val hasError: Boolean = false,
 )
 
 data class SearchUiState(
@@ -40,7 +43,7 @@ data class SearchUiState(
     val isLoading: Boolean = false,
     val hasSearched: Boolean = false,
     val results: List<Station> = emptyList(),
-    val error: String? = null,
+    val hasError: Boolean = false,
 )
 
 /**
@@ -66,6 +69,11 @@ class RadioStore(
     val favorites: StateFlow<List<Station>> = favoritesStore.favorites
     val playback: StateFlow<PlaybackState> = player.state
 
+    private val _language = MutableStateFlow(
+        AppLanguage.fromStorage(settings.getString(KEY_LANGUAGE)),
+    )
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
     private val subtitlesEnabled = MutableStateFlow(settings.getString(KEY_SUBTITLES) == "1")
 
     /** Subtitles are a "watch while listening" feature: no point burning battery in background. */
@@ -89,6 +97,7 @@ class RadioStore(
     private var searchJob: Job? = null
 
     init {
+        AppLocale.language = _language.value.resolve(detectSystemLanguage())
         // Subtitles follow playback: on while something is actually playing, off otherwise.
         scope.launch {
             combine(player.state, subtitlesEnabled, uiVisible) { playback, enabled, visible ->
@@ -141,7 +150,7 @@ class RadioStore(
             isLoading = true,
             hasSearched = if (keywordChanged) false else previous.hasSearched,
             results = if (keywordChanged) emptyList() else previous.results,
-            error = null,
+            hasError = false,
         )
 
         searchJob?.cancel()
@@ -155,7 +164,7 @@ class RadioStore(
         val keyword = _search.value.query.trim()
         if (keyword.isEmpty()) return
         searchJob?.cancel()
-        _search.value = _search.value.copy(isLoading = true, error = null)
+        _search.value = _search.value.copy(isLoading = true, hasError = false)
         searchJob = scope.launch { runSearch(keyword) }
     }
 
@@ -179,6 +188,12 @@ class RadioStore(
     fun removeFavorite(stationId: String) = favoritesStore.remove(stationId)
 
     fun isFavorite(stationId: String): Boolean = favoritesStore.isFavorite(stationId)
+
+    fun setLanguage(preference: AppLanguage) {
+        _language.value = preference
+        AppLocale.language = preference.resolve(detectSystemLanguage())
+        runCatching { settings.putString(KEY_LANGUAGE, preference.storageValue) }
+    }
 
     fun setSubtitlesEnabled(enabled: Boolean) {
         subtitlesEnabled.value = enabled
@@ -215,9 +230,9 @@ class RadioStore(
 
         val current = _home.value
         _home.value = if (keepContent && current.stations.isNotEmpty()) {
-            current.copy(isRefreshing = true, isLoading = false, error = null)
+            current.copy(isRefreshing = true, isLoading = false, hasError = false)
         } else {
-            current.copy(isLoading = true, isRefreshing = false, stations = emptyList(), error = null)
+            current.copy(isLoading = true, isRefreshing = false, stations = emptyList(), hasError = false)
         }
 
         val tag = _home.value.selectedTag
@@ -230,7 +245,7 @@ class RadioStore(
                     isLoading = false,
                     isRefreshing = false,
                     stations = stations,
-                    error = null,
+                    hasError = false,
                 )
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -238,7 +253,7 @@ class RadioStore(
                 _home.value = _home.value.copy(
                     isLoading = false,
                     isRefreshing = false,
-                    error = "无法加载电台，请检查网络后重试",
+                    hasError = true,
                 )
             }
         }
@@ -265,7 +280,7 @@ class RadioStore(
                 isLoading = false,
                 hasSearched = true,
                 results = results,
-                error = null,
+                hasError = false,
             )
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -275,7 +290,7 @@ class RadioStore(
                 isLoading = false,
                 hasSearched = true,
                 results = emptyList(),
-                error = "搜索失败，请检查网络后重试",
+                hasError = true,
             )
         }
     }
@@ -283,5 +298,6 @@ class RadioStore(
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 400L
         const val KEY_SUBTITLES = "netradio.subtitles.v1"
+        const val KEY_LANGUAGE = "netradio.language.v1"
     }
 }

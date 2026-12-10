@@ -54,7 +54,7 @@ class DesktopAudioPlayer : AudioPlayer {
 
     override fun toggle(station: Station) {
         if (station.streamUrl.isBlank()) {
-            _state.value = PlaybackState(station = station, error = "这个电台没有可用的音频地址")
+            _state.value = PlaybackState(station = station, error = PlaybackError.NO_STREAM)
             return
         }
 
@@ -98,7 +98,7 @@ class DesktopAudioPlayer : AudioPlayer {
             _state.value = PlaybackState(
                 station = station,
                 supported = false,
-                error = "桌面端音频组件不可用：缺少 FFmpeg 原生库",
+                error = PlaybackError.AUDIO_BACKEND_MISSING,
             )
             return
         }
@@ -234,14 +234,14 @@ class DesktopAudioPlayer : AudioPlayer {
         }
     }
 
-    private fun mapError(failure: Throwable?): String {
+    private fun mapError(failure: Throwable?): PlaybackError {
         val message = (failure?.message ?: failure?.cause?.message ?: "").lowercase()
         return when {
             message.contains("timed out") ||
                 message.contains("timeout") ||
                 message.contains("connection refused") ||
                 message.contains("connection reset") ->
-                "连接电台超时，请检查网络或换一个电台"
+                PlaybackError.CONNECTION_TIMEOUT
 
             message.contains("404") ||
                 message.contains("403") ||
@@ -249,16 +249,16 @@ class DesktopAudioPlayer : AudioPlayer {
                 message.contains("server returned") ||
                 message.contains("invalid data") ||
                 message.contains("failed to open") ->
-                "电台源暂时不可用，可能已经失效"
+                PlaybackError.SOURCE_UNAVAILABLE
 
             message.contains("protocol") ||
                 message.contains("unsupported") ||
                 message.contains("decoder") ||
                 message.contains("codec") ||
                 message.contains("demuxer") ->
-                "这个电台的音频格式暂不支持"
+                PlaybackError.UNSUPPORTED_FORMAT
 
-            else -> "无法播放这个电台，可能源地址已经失效"
+            else -> PlaybackError.UNPLAYABLE
         }
     }
 

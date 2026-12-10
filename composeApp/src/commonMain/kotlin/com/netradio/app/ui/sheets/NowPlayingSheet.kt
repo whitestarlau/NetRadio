@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.netradio.app.asr.SubtitleState
 import com.netradio.app.asr.SubtitleStatus
 import com.netradio.app.dictionary.Dictionary
+import com.netradio.app.i18n.LocalStrings
 import com.netradio.app.player.PlaybackState
 import com.netradio.app.ui.components.InfoPill
 import com.netradio.app.ui.components.LiveCaptionViewport
@@ -75,13 +76,14 @@ fun NowPlayingSheet(
     onExpandSubtitles: () -> Unit,
 ) {
     val station = playback.station ?: return
+    val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val statusText = when {
-        playback.error != null -> "播放遇到问题"
-        playback.isBuffering -> "正在连接电台…"
-        playback.isPlaying -> "正在直播"
-        else -> "已暂停"
+        playback.error != null -> strings.statusPlaybackError
+        playback.isBuffering -> strings.statusConnecting
+        playback.isPlaying -> strings.statusLive
+        else -> strings.statusPaused
     }
     val statusColor = when {
         playback.error != null -> MaterialTheme.colorScheme.error
@@ -193,8 +195,8 @@ fun NowPlayingSheet(
             if (playback.error != null) {
                 Spacer(modifier = Modifier.height(16.dp))
                 MessageBanner(
-                    message = playback.error,
-                    actionLabel = "重试",
+                    message = playback.error?.let(strings::playbackError).orEmpty(),
+                    actionLabel = strings.retry,
                     onAction = onRetry,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -227,7 +229,7 @@ fun NowPlayingSheet(
                                 } else {
                                     Icons.Rounded.FavoriteBorder
                                 },
-                                contentDescription = if (isFavorite) "取消收藏" else "收藏",
+                                contentDescription = if (isFavorite) strings.removeFavorite else strings.favorite,
                                 tint = if (isFavorite) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -238,7 +240,7 @@ fun NowPlayingSheet(
                         }
                     }
                     Text(
-                        text = if (isFavorite) "已收藏" else "收藏",
+                        text = if (isFavorite) strings.favorited else strings.favorite,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -260,13 +262,13 @@ fun NowPlayingSheet(
                             )
                             playback.isPlaying -> Icon(
                                 imageVector = Icons.Rounded.Pause,
-                                contentDescription = "暂停",
+                                contentDescription = strings.pause,
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(34.dp),
                             )
                             else -> Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "播放",
+                                contentDescription = strings.play,
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(38.dp),
                             )
@@ -287,14 +289,14 @@ fun NowPlayingSheet(
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 imageVector = Icons.Rounded.Stop,
-                                contentDescription = "停止",
+                                contentDescription = strings.stop,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
                     }
                     Text(
-                        text = "停止",
+                        text = strings.stop,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -304,7 +306,7 @@ fun NowPlayingSheet(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "音频流由电台直接提供 · 数据来自 Radio Browser",
+                text = strings.nowPlayingFooter,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 textAlign = TextAlign.Center,
@@ -326,15 +328,16 @@ private fun SubtitlesSection(
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     val enabled = state.enabled
     val hint = when (state.status) {
-        SubtitleStatus.OFF -> if (enabled) "播放时自动开始识别" else "在本机识别中英文，音频不会上传"
-        SubtitleStatus.NEEDS_MODEL -> "首次使用需要下载识别模型"
+        SubtitleStatus.OFF -> if (enabled) strings.subtitleHintOffEnabled else strings.subtitleHintOffDisabled
+        SubtitleStatus.NEEDS_MODEL -> strings.subtitleHintNeedsModel
         SubtitleStatus.DOWNLOADING ->
-            if (state.installingFromBundle) "正在解压预置模型" else "正在下载识别模型"
-        SubtitleStatus.LOADING -> "正在加载识别模型…"
-        SubtitleStatus.RUNNING -> "正在识别 · 中英双语"
-        SubtitleStatus.FAILED -> "字幕暂不可用"
+            if (state.installingFromBundle) strings.subtitleHintUnpacking else strings.subtitleHintDownloading
+        SubtitleStatus.LOADING -> strings.subtitleHintLoading
+        SubtitleStatus.RUNNING -> strings.subtitleHintRunning
+        SubtitleStatus.FAILED -> strings.subtitleHintFailed
     }
 
     Surface(
@@ -357,7 +360,7 @@ private fun SubtitlesSection(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "实时字幕",
+                        text = strings.liveSubtitles,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -374,7 +377,7 @@ private fun SubtitlesSection(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Fullscreen,
-                            contentDescription = "全屏字幕",
+                            contentDescription = strings.fullscreenSubtitles,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
@@ -396,12 +399,12 @@ private fun SubtitlesSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "模型约 168 MB，建议在 Wi-Fi 下下载",
+                        text = strings.subtitleModelSizeHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onInstall) { Text("下载") }
+                    TextButton(onClick = onInstall) { Text(strings.download) }
                 }
 
                 SubtitleStatus.DOWNLOADING -> {
@@ -418,8 +421,8 @@ private fun SubtitlesSection(
                     Text(
                         text = progress?.let {
                             val percent = (it * 100).toInt()
-                            if (state.installingFromBundle) "已解出 $percent%" else "已下载 $percent%"
-                        } ?: "正在准备…",
+                            if (state.installingFromBundle) strings.unpackProgress(percent) else strings.downloadProgress(percent)
+                        } ?: strings.preparing,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
@@ -438,11 +441,11 @@ private fun SubtitlesSection(
 
                 SubtitleStatus.FAILED -> Column(modifier = Modifier.padding(top = 6.dp)) {
                     Text(
-                        text = state.error ?: "字幕暂不可用",
+                        text = state.error ?: strings.subtitleUnavailable,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    TextButton(onClick = onInstall) { Text("重试") }
+                    TextButton(onClick = onInstall) { Text(strings.retry) }
                 }
             }
         }
@@ -477,6 +480,7 @@ private const val COMPACT_CAPTION_SENTENCES = 4
  */
 @Composable
 private fun SubtitleLines(state: SubtitleState, dictionary: Dictionary) {
+    val strings = LocalStrings.current
     val style = MaterialTheme.typography.bodyMedium
     val rowHeight = with(LocalDensity.current) {
         val lineHeight = style.lineHeight
@@ -495,6 +499,6 @@ private fun SubtitleLines(state: SubtitleState, dictionary: Dictionary) {
         color = MaterialTheme.colorScheme.onSurface,
         viewportHeight = viewportHeight,
         dictionary = dictionary,
-        emptyText = "等待语音…",
+        emptyText = strings.waitingForSpeech,
     )
 }

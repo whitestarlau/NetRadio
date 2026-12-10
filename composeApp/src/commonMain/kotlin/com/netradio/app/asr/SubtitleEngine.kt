@@ -1,5 +1,7 @@
 package com.netradio.app.asr
 
+import com.netradio.app.i18n.AppLocale
+
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -46,13 +48,18 @@ interface SubtitleEngine {
  * Used where subtitles are not implemented yet (or not supported). The UI stays honest:
  * it shows the stored favourite state instead of pretending to listen.
  */
-class UnsupportedSubtitleEngine(private val reason: String) : SubtitleEngine {
+class UnsupportedSubtitleEngine(
+    private val reasonZh: String,
+    private val reasonEn: String,
+) : SubtitleEngine {
+
+    private fun reason(): String = AppLocale.tr(reasonZh, reasonEn)
 
     private val _state = kotlinx.coroutines.flow.MutableStateFlow(SubtitleState())
     override val state: StateFlow<SubtitleState> = _state
 
     override fun start() {
-        _state.value = SubtitleState(status = SubtitleStatus.FAILED, error = reason)
+        _state.value = SubtitleState(status = SubtitleStatus.FAILED, error = reason())
     }
 
     override fun stop() {
@@ -64,7 +71,7 @@ class UnsupportedSubtitleEngine(private val reason: String) : SubtitleEngine {
     override fun isModelInstalled(): Boolean = false
 
     override fun installModel() {
-        _state.value = SubtitleState(status = SubtitleStatus.FAILED, error = reason)
+        _state.value = SubtitleState(status = SubtitleStatus.FAILED, error = reason())
     }
 
     override fun release() {

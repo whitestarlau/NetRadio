@@ -1,5 +1,6 @@
 package com.netradio.app.asr
 
+import com.netradio.app.i18n.AppLocale
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -127,7 +128,10 @@ class AndroidSubtitleEngine(
                     it.copy(
                         status = SubtitleStatus.FAILED,
                         downloadProgress = null,
-                        error = "字幕模型安装失败：${failure.message ?: "请检查网络"}",
+                        error = AppLocale.tr(
+                            "字幕模型安装失败：${failure.message ?: "请检查网络"}",
+                            "Failed to install the subtitle model: ${failure.message ?: "check your connection"}",
+                        ),
                     )
                 }
             }
@@ -192,7 +196,10 @@ class AndroidSubtitleEngine(
             _state.update {
                 it.copy(
                     status = SubtitleStatus.FAILED,
-                    error = "字幕模型加载失败：${failure.message ?: failure::class.simpleName}",
+                    error = AppLocale.tr(
+                        "字幕模型加载失败：${failure.message ?: failure::class.simpleName}",
+                        "Failed to load the subtitle model: ${failure.message ?: failure::class.simpleName}",
+                    ),
                 )
             }
             return
@@ -261,7 +268,10 @@ class AndroidSubtitleEngine(
                     _state.update {
                         it.copy(
                             status = SubtitleStatus.FAILED,
-                            error = "字幕识别出错：${failure.message ?: failure::class.simpleName}",
+                            error = AppLocale.tr(
+                                "字幕识别出错：${failure.message ?: failure::class.simpleName}",
+                                "Subtitle recognition failed: ${failure.message ?: failure::class.simpleName}",
+                            ),
                         )
                     }
                     return

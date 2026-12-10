@@ -33,6 +33,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.netradio.app.asr.SubtitleState
 import com.netradio.app.asr.SubtitleStatus
 import com.netradio.app.dictionary.Dictionary
+import com.netradio.app.i18n.LocalStrings
 import com.netradio.app.ui.components.LiveCaptionViewport
 import com.netradio.app.ui.components.TappableLine
 
@@ -51,17 +52,18 @@ fun FullscreenSubtitlesDialog(
     stationName: String,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     val lines = remember(subtitles.lines) {
         subtitles.lines.map { line -> TappableLine(line.id, line.text, line.isFinal) }
     }
     val placeholder = when (subtitles.status) {
-        SubtitleStatus.OFF -> if (subtitles.enabled) "播放时自动开始识别" else "实时字幕未开启"
-        SubtitleStatus.NEEDS_MODEL -> "首次使用需要下载识别模型"
+        SubtitleStatus.OFF -> if (subtitles.enabled) strings.subtitleOffPlayback else strings.subtitleOffFullscreen
+        SubtitleStatus.NEEDS_MODEL -> strings.subtitleHintNeedsModel
         SubtitleStatus.DOWNLOADING ->
-            if (subtitles.installingFromBundle) "正在解压识别模型…" else "正在下载识别模型…"
-        SubtitleStatus.LOADING -> "正在加载识别模型…"
-        SubtitleStatus.RUNNING -> "等待语音…"
-        SubtitleStatus.FAILED -> subtitles.error ?: "字幕暂不可用"
+            if (subtitles.installingFromBundle) strings.subtitleHintUnpacking else strings.subtitleHintDownloading
+        SubtitleStatus.LOADING -> strings.subtitleHintLoading
+        SubtitleStatus.RUNNING -> strings.waitingForSpeech
+        SubtitleStatus.FAILED -> subtitles.error ?: strings.subtitleUnavailable
     }
     val live = subtitles.status == SubtitleStatus.RUNNING
     val dotColor = if (live) {
@@ -96,7 +98,7 @@ fun FullscreenSubtitlesDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "实时字幕",
+                                text = strings.liveSubtitles,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -113,7 +115,7 @@ fun FullscreenSubtitlesDialog(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 imageVector = Icons.Rounded.FullscreenExit,
-                                contentDescription = "退出全屏",
+                                contentDescription = strings.exitFullscreen,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

@@ -10,7 +10,7 @@ data class PlaybackState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val nowPlaying: String? = null,
-    val error: String? = null,
+    val error: PlaybackError? = null,
     val supported: Boolean = true,
 )
 
@@ -28,7 +28,7 @@ interface AudioPlayer {
  * Used by desktop and iOS for now: the UI stays fully usable, but pressing play shows
  * an honest "not supported yet" message instead of pretending a stream started.
  */
-class UnsupportedAudioPlayer(private val message: String) : AudioPlayer {
+class UnsupportedAudioPlayer(private val reason: PlaybackError) : AudioPlayer {
 
     private val _state = MutableStateFlow(PlaybackState(supported = false))
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -39,14 +39,14 @@ class UnsupportedAudioPlayer(private val message: String) : AudioPlayer {
             isPlaying = false,
             isBuffering = false,
             supported = false,
-            error = message,
+            error = reason,
         )
     }
 
     override fun togglePlayPause() {
         val current = _state.value
         if (current.station == null) return
-        _state.value = current.copy(isPlaying = false, isBuffering = false, error = message)
+        _state.value = current.copy(isPlaying = false, isBuffering = false, error = reason)
     }
 
     override fun stop() {

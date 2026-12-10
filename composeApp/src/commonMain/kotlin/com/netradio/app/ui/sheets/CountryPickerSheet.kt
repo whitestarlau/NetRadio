@@ -39,8 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.netradio.app.data.Country
-import com.netradio.app.ui.compactCount
-import com.netradio.app.ui.countryNameZh
+import com.netradio.app.i18n.LocalStrings
 import com.netradio.app.ui.flagEmoji
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,19 +50,20 @@ fun CountryPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (Country?) -> Unit,
 ) {
+    val strings = LocalStrings.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
 
     val source = remember(countries) {
         if (countries.isEmpty()) fallbackCountries() else countries
     }
-    val filtered = remember(source, query) {
+    val filtered = remember(source, query, strings.language) {
         val keyword = query.trim()
         if (keyword.isEmpty()) {
             source
         } else {
             source.filter { country ->
-                countryNameZh(country.code, country.name).contains(keyword, ignoreCase = true) ||
+                strings.countryName(country.code, country.name).contains(keyword, ignoreCase = true) ||
                     country.name.contains(keyword, ignoreCase = true) ||
                     country.code.contains(keyword, ignoreCase = true)
             }
@@ -83,12 +83,12 @@ fun CountryPickerSheet(
                 .padding(horizontal = 20.dp),
         ) {
             Text(
-                text = "选择国家或地区",
+                text = strings.countryPickerTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "看看其他地方的人正在听什么",
+                text = strings.countryPickerSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -103,7 +103,7 @@ fun CountryPickerSheet(
                 shape = RoundedCornerShape(14.dp),
                 placeholder = {
                     Text(
-                        text = "搜索国家，例如：日本",
+                        text = strings.countrySearchPlaceholder,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                     )
@@ -134,8 +134,8 @@ fun CountryPickerSheet(
                 item(key = "global") {
                     CountryRow(
                         flag = "🌐",
-                        title = "全球",
-                        subtitle = "所有国家",
+                        title = strings.worldwide,
+                        subtitle = strings.allCountries,
                         count = 0,
                         selected = selected == null || selected.code.isBlank(),
                         onClick = { onSelect(null) },
@@ -144,7 +144,7 @@ fun CountryPickerSheet(
                 items(filtered, key = { it.code }) { country ->
                     CountryRow(
                         flag = flagEmoji(country.code),
-                        title = countryNameZh(country.code, country.name),
+                        title = strings.countryName(country.code, country.name),
                         subtitle = country.name,
                         count = country.stationcount,
                         selected = selected?.code?.equals(country.code, ignoreCase = true) == true,
@@ -165,6 +165,7 @@ private fun CountryRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val strings = LocalStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -195,7 +196,7 @@ private fun CountryRow(
         }
         if (count > 0) {
             Text(
-                text = "${compactCount(count)}个电台",
+                text = strings.stationCount(count),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 8.dp),
@@ -204,7 +205,7 @@ private fun CountryRow(
         if (selected) {
             Icon(
                 imageVector = Icons.Rounded.Check,
-                contentDescription = "已选择",
+                contentDescription = strings.selected,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )

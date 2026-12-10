@@ -37,6 +37,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.netradio.app.dictionary.Dictionary
 import com.netradio.app.dictionary.WordEntry
+import com.netradio.app.dictionary.WordForm
+import com.netradio.app.i18n.LocalStrings
 import kotlin.math.roundToInt
 
 /**
@@ -123,6 +125,7 @@ fun WordPopup(
 
 @Composable
 private fun FoundBody(entry: WordEntry, onLookupBase: (String) -> Unit) {
+    val strings = LocalStrings.current
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
             text = entry.word,
@@ -148,7 +151,7 @@ private fun FoundBody(entry: WordEntry, onLookupBase: (String) -> Unit) {
     if (baseForm != null) {
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "${baseForm} 的${entry.formLabel ?: "变形"}",
+            text = strings.formPhrase(baseForm, entry.formLabel ?: WordForm.INFLECTION),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
@@ -188,6 +191,7 @@ private fun FoundBody(entry: WordEntry, onLookupBase: (String) -> Unit) {
 
 @Composable
 private fun LoadingBody(word: String) {
+    val strings = LocalStrings.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = word,
@@ -202,7 +206,7 @@ private fun LoadingBody(word: String) {
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "查找中…",
+            text = strings.lookingUp,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -211,6 +215,7 @@ private fun LoadingBody(word: String) {
 
 @Composable
 private fun MissingBody(word: String) {
+    val strings = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = word,
@@ -218,12 +223,12 @@ private fun MissingBody(word: String) {
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = "离线词库未收录这个词",
+            text = strings.wordNotInDictionary,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = "人名、缩写、俚语通常不在其中",
+            text = strings.wordHintNames,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         )
