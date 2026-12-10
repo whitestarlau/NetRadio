@@ -22,6 +22,7 @@ interface AppStrings {
     val about: String
     val back: String
     val clear: String
+    val cancel: String
     val pause: String
     val play: String
     val stop: String
@@ -71,6 +72,8 @@ interface AppStrings {
     val favoritesEmptyTitle: String
     val favoritesEmptyMessage: String
     val goDiscover: String
+    val removeFavoriteTitle: String
+    fun removeFavoriteMessage(stationName: String): String
 
     // Country picker
     val countryPickerTitle: String
@@ -160,6 +163,7 @@ object ZhStrings : AppStrings {
     override val about = "关于"
     override val back = "返回"
     override val clear = "清空"
+    override val cancel = "取消"
     override val pause = "暂停"
     override val play = "播放"
     override val stop = "停止"
@@ -220,6 +224,9 @@ object ZhStrings : AppStrings {
     override val favoritesEmptyTitle = "还没有收藏"
     override val favoritesEmptyMessage = "遇到喜欢的电台时，打开正在播放页面点一下爱心，就能在这里找到它。"
     override val goDiscover = "去发现电台"
+    override val removeFavoriteTitle = "取消收藏？"
+    override fun removeFavoriteMessage(stationName: String) =
+        "确定要将「$stationName」从收藏中移除吗？之后还可以再收藏回来。"
 
     override val countryPickerTitle = "选择国家或地区"
     override val countryPickerSubtitle = "看看其他地方的人正在听什么"
@@ -326,6 +333,7 @@ object EnStrings : AppStrings {
     override val about = "About"
     override val back = "Back"
     override val clear = "Clear"
+    override val cancel = "Cancel"
     override val pause = "Pause"
     override val play = "Play"
     override val stop = "Stop"
@@ -388,6 +396,9 @@ object EnStrings : AppStrings {
     override val favoritesEmptyTitle = "No favorites yet"
     override val favoritesEmptyMessage = "When you find a station you like, tap the heart on the now-playing screen to save it here."
     override val goDiscover = "Discover stations"
+    override val removeFavoriteTitle = "Remove from favorites?"
+    override fun removeFavoriteMessage(stationName: String) =
+        "Remove \"$stationName\" from your favorites? You can add it back anytime."
 
     override val countryPickerTitle = "Choose a country or region"
     override val countryPickerSubtitle = "See what people elsewhere are listening to"

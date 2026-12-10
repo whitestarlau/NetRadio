@@ -17,12 +17,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +51,9 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
+    // Removing a favorite is easy to trigger by accident, so the heart asks for confirmation
+    // first instead of dropping the station straight away.
+    var pendingRemoval by remember { mutableStateOf<Station?>(null) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -85,12 +94,67 @@ fun FavoritesScreen(
                     playback = playback,
                     action = StationCardAction.RemoveFavorite,
                     onClick = { onToggleStation(station) },
-                    onAction = { onRemoveFavorite(station) },
+                    onAction = { pendingRemoval = station },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
     }
+
+    pendingRemoval?.let { station ->
+        RemoveFavoriteDialog(
+            stationName = station.displayName,
+            onConfirm = {
+                onRemoveFavorite(station)
+                pendingRemoval = null
+            },
+            onDismiss = { pendingRemoval = null },
+        )
+    }
+}
+
+@Composable
+private fun RemoveFavoriteDialog(
+    stationName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.FavoriteBorder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        title = {
+            Text(
+                text = strings.removeFavoriteTitle,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Text(
+                text = strings.removeFavoriteMessage(stationName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(text = strings.removeFavorite, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = strings.cancel)
+            }
+        },
+    )
 }
 
 @Composable

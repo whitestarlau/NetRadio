@@ -70,6 +70,18 @@ class AppStringsTest {
     }
 
     @Test
+    fun favoriteRemovalPromptNamesTheStationInBothLanguages() {
+        assertEquals("取消收藏？", ZhStrings.removeFavoriteTitle)
+        assertEquals("Remove from favorites?", EnStrings.removeFavoriteTitle)
+        assertTrue(ZhStrings.removeFavoriteMessage("Jazz FM").contains("Jazz FM"))
+        assertTrue(EnStrings.removeFavoriteMessage("Jazz FM").contains("Jazz FM"))
+        assertNotEquals(
+            ZhStrings.removeFavoriteMessage("Jazz FM"),
+            EnStrings.removeFavoriteMessage("Jazz FM"),
+        )
+    }
+
+    @Test
     fun genreAndPlaybackFallbacksAreLocalized() {
         assertEquals("全部", ZhStrings.genreName(null))
         assertEquals("All", EnStrings.genreName(null))
