@@ -6,7 +6,6 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * A pure pass-through [AudioProcessor] that hands a copy of every decoded PCM block to
@@ -54,16 +53,4 @@ class PcmTeeProcessor : BaseAudioProcessor() {
         }
         return PcmFormat(current.sampleRate, current.channelCount, encoding)
     }
-}
-
-/** Interleaved 16-bit little-endian (Android's native PCM layout) -> [ShortArray]. */
-internal fun PcmFrame.shorts(): ShortArray {
-    val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-    return ShortArray(bytes.size / 2) { buffer.short }
-}
-
-/** Interleaved 32-bit float little-endian -> [FloatArray]. */
-internal fun PcmFrame.floats(): FloatArray {
-    val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-    return FloatArray(bytes.size / 4) { buffer.float }
 }

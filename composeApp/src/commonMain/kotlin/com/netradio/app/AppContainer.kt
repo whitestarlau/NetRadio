@@ -14,9 +14,9 @@ import kotlinx.coroutines.cancel
 /**
  * Manual dependency container shared by every platform entry point.
  *
- * [subtitles] is deliberately an interface: Android runs sherpa-onnx on the tee'd PCM, iOS is
- * expected to use a completely different recognizer (Apple Speech or a rewritten
- * AVAudioEngine pipeline), and the desktop build reuses the Android-side sherpa code later.
+ * [subtitles] is deliberately an interface: Android and desktop both run sherpa-onnx on the
+ * tee'd PCM (different artifacts, shared session loop), while iOS is expected to use a
+ * completely different recognizer (Apple Speech or a rewritten AVAudioEngine pipeline).
  */
 class AppContainer(
     val repository: RadioRepository,

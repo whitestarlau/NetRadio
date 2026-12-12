@@ -18,11 +18,42 @@ val keystoreProperties = Properties().apply {
     }
 }
 
-val sherpaOnnxAar = file("libs/sherpa-onnx-2.0.3.aar")
+val sherpaOnnxVersion = "2.0.3"
+val sherpaOnnxAar = file("libs/sherpa-onnx-$sherpaOnnxVersion.aar")
 if (!sherpaOnnxAar.exists()) {
     logger.warn(
         "sherpa-onnx AAR is missing (${sherpaOnnxAar.path}). " +
             "Run scripts/fetch-sherpa-onnx.sh; without it the Android target will not compile.",
+    )
+}
+
+/**
+ * The desktop ASR SDK is two JARs: the API (`sherpa-onnx-jvm`) and one native bundle per
+ * OS/arch (`sherpa-onnx-native-lib-<os>-<arch>`, ~10 MB). Like the FFmpeg natives below, only
+ * the host's bundle is pulled in; other platforms build their own installer.
+ */
+val sherpaOnnxDesktopPlatform: String? = run {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = System.getProperty("os.arch").lowercase()
+    val arm = arch.contains("aarch64") || arch.contains("arm64")
+    when {
+        os.contains("mac") && arm -> "osx-aarch64"
+        os.contains("mac") -> "osx-x64"
+        os.contains("win") && arm -> "win-arm64"
+        os.contains("win") -> "win-x64"
+        os.contains("linux") && arm -> "linux-aarch64"
+        os.contains("linux") -> "linux-x64"
+        else -> null
+    }
+}
+val sherpaOnnxJvmJar = file("libs/sherpa-onnx-jvm-$sherpaOnnxVersion.jar")
+val sherpaOnnxNativeJar = sherpaOnnxDesktopPlatform?.let {
+    file("libs/sherpa-onnx-native-lib-$it-$sherpaOnnxVersion.jar")
+}
+if (!sherpaOnnxJvmJar.exists() || sherpaOnnxNativeJar?.exists() == false) {
+    logger.warn(
+        "sherpa-onnx desktop JARs are missing. Run scripts/fetch-sherpa-onnx-desktop.sh; " +
+            "without them the desktop target will not compile or run subtitles.",
     )
 }
 
@@ -128,6 +159,11 @@ kotlin {
                 ffmpegNativePlatform?.let { platform ->
                     implementation("org.bytedeco:ffmpeg:${libs.versions.ffmpeg.get()}:$platform")
                 }
+                // Desktop subtitles: sherpa-onnx API plus the single host-native bundle, and
+                // Commons Compress to unpack the .tar.bz2 model archive.
+                implementation(files(sherpaOnnxJvmJar))
+                sherpaOnnxNativeJar?.takeIf { it.exists() }?.let { implementation(files(it)) }
+                implementation(libs.commons.compress)
             }
         }
 
@@ -246,9 +282,18 @@ dependencies {
     debugImplementation(compose.uiTooling)
 }
 
+
 compose.desktop {
     application {
         mainClass = "com.netradio.app.MainKt"
+
+        // Skiko unpacks its native libraries into ~/.skiko by default. On locked-down machines
+        // (CI, sandboxes) that directory is not writable and the app dies before its window
+        // appears. scripts/run-desktop.sh passes a checkout-local path for `run`; packaging is
+        // unaffected because the property is only set there.
+        providers.gradleProperty("netradio.skikoDataPath").orNull?.let { path ->
+            jvmArgs("-Dskiko.data.path=$path")
+        }
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)

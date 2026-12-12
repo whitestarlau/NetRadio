@@ -71,4 +71,10 @@ interface AsrModelStore {
     suspend fun install(spec: AsrModelSpec, onProgress: (Float) -> Unit)
 
     fun delete(spec: AsrModelSpec)
+
+    /**
+     * True when this build ships the archive locally (the Android `bundled` flavour), so the
+     * engine can unpack it without asking the user to download anything.
+     */
+    fun hasBundledArchive(spec: AsrModelSpec): Boolean = false
 }

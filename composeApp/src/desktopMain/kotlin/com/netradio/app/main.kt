@@ -1,12 +1,13 @@
 package com.netradio.app
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import com.netradio.app.asr.UnsupportedSubtitleEngine
+import com.netradio.app.asr.DesktopSubtitleEngine
 import com.netradio.app.data.FavoritesStore
 import com.netradio.app.data.KeyValueStore
 import com.netradio.app.data.RadioRepository
@@ -17,6 +18,7 @@ import java.util.prefs.Preferences
 
 fun main() = application {
     val container = remember { createDesktopContainer() }
+    val windowState = rememberWindowState(size = DpSize(480.dp, 920.dp))
 
     Window(
         onCloseRequest = {
@@ -24,8 +26,13 @@ fun main() = application {
             exitApplication()
         },
         title = "NetRadio",
-        state = rememberWindowState(size = DpSize(480.dp, 920.dp)),
+        state = windowState,
     ) {
+        // Subtitles are for reading while you listen. A minimized window is the desktop
+        // equivalent of Android's background state, so stop decoding (and drop the PCM) then.
+        LaunchedEffect(windowState.isMinimized) {
+            container.store.setUiVisible(!windowState.isMinimized)
+        }
         App(container)
     }
 }
@@ -36,12 +43,9 @@ private fun createDesktopContainer(): AppContainer {
         repository = RadioRepository(createRadioHttpClient(CIO.create())),
         favorites = FavoritesStore(settings),
         player = DesktopAudioPlayer(),
-        // Desktop already has decoded PCM in hand; wiring the sherpa-onnx engine here is the
-        // planned next step. Until then the UI honestly reports that subtitles are missing.
-        subtitles = UnsupportedSubtitleEngine(
-            reasonZh = "桌面端字幕还在接入中",
-            reasonEn = "Desktop subtitles are still in progress",
-        ),
+        // Desktop tees its decoded PCM into the same feed the Android engine consumes; only
+        // the sherpa-onnx API adapter and the model directory are platform-specific.
+        subtitles = DesktopSubtitleEngine(),
         settings = settings,
     )
 }

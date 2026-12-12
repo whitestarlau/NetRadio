@@ -1,5 +1,9 @@
 package com.netradio.app.player
 
+import com.netradio.app.asr.PcmEncoding
+import com.netradio.app.asr.PcmFeed
+import com.netradio.app.asr.PcmFormat
+import com.netradio.app.asr.PcmFrame
 import com.netradio.app.data.Station
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -188,6 +192,23 @@ class DesktopAudioPlayer : AudioPlayer {
                 if (pcm.isEmpty()) continue
 
                 line.write(pcm, 0, pcm.size)
+
+                // Subtitle tee: hand the exact samples that just went to the speaker to the
+                // recognizer. `publish` is a non-blocking bounded send, so a busy decoder can
+                // drop words but can never stutter playback.
+                if (PcmFeed.enabled) {
+                    val output = line.format
+                    PcmFeed.publish(
+                        PcmFrame(
+                            pcm,
+                            PcmFormat(
+                                sampleRate = output.sampleRate.toInt(),
+                                channelCount = output.channels,
+                                encoding = PcmEncoding.PCM_16BIT,
+                            ),
+                        ),
+                    )
+                }
 
                 if (firstFrame) {
                     firstFrame = false

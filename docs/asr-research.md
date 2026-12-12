@@ -185,9 +185,11 @@ URLSession(bytes, 带 Icy-MetaData: 0)
 
 授权：仅 `NSSpeechRecognitionUsageDescription`（Apple 路径）；自己解码 + 本地模型（X-ASR/WhisperKit）连这个都不需要。
 
-### 3.4 桌面：最省事
+### 3.4 桌面：最省事（已落地）
 
-`DesktopAudioPlayer.playOnce()` 里已经有 `ShortArray/ByteBuffer` 的 PCM（`frame.toPcm16()`），直接旁路一份进同一个 `PcmFeed` 即可，重采样用共享的 Kotlin 实现。半天工作量。
+`DesktopAudioPlayer.playOnce()` 里已经有 `ShortArray/ByteBuffer` 的 PCM（`frame.toPcm16()`）。现在在
+`line.write(...)` 之后直接 `PcmFeed.publish(PcmFrame(...))`，把实际送到扬声器的同一份样本交给识别引擎；
+`trySend` + 有界丢旧队列保证解码跟不上时只会少几个词，不会卡播放。重采样仍用共享的 Kotlin 实现。
 
 ### 3.5 三端共享的预处理
 
@@ -310,7 +312,7 @@ UI 规则（建议）：
 | --- | --- |
 | **common** | 新增 `asr/SubtitleEngine.kt`、`asr/PcmFeed.kt`、`asr/Resampler.kt`；`AppContainer` 装配；`RadioStore` 暴露 `subtitles`/`toggleSubtitles()`；`NowPlayingSheet` + `MiniPlayer` 加字幕区；`KeyValueStore` 存开关 |
 | **android** | `PlaybackService` 挂 `TeeRenderersFactory`；新增 `playback/PcmTeeProcessor.kt`、`asr/SherpaSubtitleEngine.kt`；`build.gradle.kts` 加 `implementation(files("libs/sherpa-onnx-2.0.3.aar"))` + `ndk { abiFilters += "arm64-v8a" }`（AAR 四个 ABI 共 49 MB，只留 arm64 可大幅瘦身） |
-| **desktop** | `DesktopAudioPlayer.playOnce()` 旁路 PCM；把 `frame.toPcm16()` 的结果顺手 `PcmFeed.pushRaw(...)`；依赖用 release 里的 `sherpa-onnx-jvm-2.0.3.jar` + `sherpa-onnx-native-lib-<os>-<arch>-2.0.3.jar`（reproducible），或 JitPack `com.github.k2-fsa:sherpa-onnx:v2.0.3`（省事但 JitPack 在国内不稳） |
+| **desktop** | 已实现：`DesktopAudioPlayer.playOnce()` 在写扬声器后 `PcmFeed.publish(...)`；`DesktopSubtitleEngine` 只适配 JVM builder API，会话循环复用 `StreamingSubtitleEngine`；依赖用 release 里的 `sherpa-onnx-jvm-2.0.3.jar` + `sherpa-onnx-native-lib-<os>-<arch>-2.0.3.jar`（`scripts/fetch-sherpa-onnx-desktop.sh` 拉取，比 JitPack 可复现） |
 | **ios** | 新增 `asr/IcyPcmDecoder.kt`（AudioFileStream + AudioConverter）+ `asr/AppleSpeechSubtitleEngine.kt`（`platform.Speech`）；`Info.plist` 加 `NSSpeechRecognitionUsageDescription`；P1.5 在 `iosApp` 加 `SpeechTranscriberShim.swift` 并在 `MainViewController` 注册回调 |
 
 ---
@@ -423,24 +425,31 @@ ffmpeg -i "http://example.com/stream.mp3" -t 60 -ac 1 -ar 16000 radio_clip_16k.w
 
 ---
 
-## 9. 实现状态（Android 已落地）
+## 9. 实现状态（Android / 桌面已落地）
 
 ### 9.1 代码结构
 
 ```
 commonMain/asr/
-  SubtitleState.kt      SubtitleLine / SubtitleStatus / SubtitleState
-  SubtitleEngine.kt     三端统一的引擎接口 + UnsupportedSubtitleEngine（桌面/iOS 占位）
-  PcmFeed.kt            播放器 → 引擎的无锁有界队列（丢旧帧，不阻塞音频线程）
-  MonoResampler.kt      流式降混 + 44.1k→16k 三次 Hermite 重采样（跨块保相位）
-  AsrModel.kt           模型目录（id / 体积 / URL / 归档格式 / 文件名）+ AsrModelStore 接口
+  SubtitleState.kt          SubtitleLine / SubtitleStatus / SubtitleState
+  SubtitleEngine.kt         三端统一的引擎接口 + UnsupportedSubtitleEngine（iOS 占位）
+  StreamingSubtitleEngine.kt 两端共享：会话循环、端点、语音/音乐门控、模型生命周期、RTF 日志
+  PcmFeed.kt                播放器 → 引擎的无锁有界队列（丢旧帧，不阻塞音频线程）+ PCM 解码
+  MonoResampler.kt          流式降混 + 44.1k→16k 三次 Hermite 重采样（跨块保相位）
+  AsrModel.kt               模型目录（id / 体积 / URL / 归档格式 / 文件名）+ AsrModelStore 接口
 
 androidMain/asr/
-  PcmTeeProcessor.kt    media3 直通 AudioProcessor：复制一份 PCM，播放格式不变
-  AndroidSubtitleEngine.kt  sherpa-onnx 推理循环、端点检测、置信度门控、RTF 日志
-  AndroidAsrModelStore.kt   下载 + tar.bz2/zip 解包（校验完整性、失败不留残骸）
+  PcmTeeProcessor.kt        media3 直通 AudioProcessor：复制一份 PCM，播放格式不变
+  AndroidSubtitleEngine.kt  只适配 AAR 的 Kotlin API（构造 + 结果读取）
+  AndroidAsrModelStore.kt   下载/资产拷贝 + tar.bz2/zip 解包（校验完整性、失败不留残骸）
 androidMain/playback/
-  TeeRenderersFactory.kt     把 tee 挂进 DefaultAudioSink，并关掉 offload（否则拿不到 PCM）
+  TeeRenderersFactory.kt    把 tee 挂进 DefaultAudioSink，并关掉 offload（否则拿不到 PCM）
+
+desktopMain/asr/
+  DesktopSubtitleEngine.kt  只适配 JVM JAR 的 builder API（构造 + 结果读取）
+  DesktopAsrModelStore.kt   HttpURLConnection 下载 + tar.bz2/zip 解包到用户数据目录
+desktopMain/player/
+  DesktopAudioPlayer.kt     写 SourceDataLine 后把同一份 PCM publish 到 PcmFeed
 
 commonMain/ui + presentation/
   RadioStore：字幕开关持久化、跟随播放启停、切台重置、前台可见性门控
@@ -449,7 +458,9 @@ commonMain/ui + presentation/
   MiniPlayer：副标题行优先显示最新一句字幕
 ```
 
-### 9.2 实测（Android 模拟器 arm64，1240×2200，2 线程 int8）
+### 9.2 实测（2 线程 int8）
+
+Android（模拟器 arm64，1240×2200）：
 
 | 指标 | 实测 |
 | --- | --- |
@@ -457,6 +468,14 @@ commonMain/ui + presentation/
 | 解码 RTF | **0.12–0.17**（即 1 秒音频花 0.12–0.17 秒算；真机通常更快） |
 | 常驻内存 | ~430 MB PSS（含 Compose UI 与 debug 构建，release + R8 会低不少） |
 | 首次下载 | 128 MB 压缩包，模拟器 20 s 内下完；解包（纯 Java bzip2）约 1–2 分钟 |
+
+桌面（macOS arm64，JDK 17，M 系列）：
+
+| 指标 | 实测 |
+| --- | --- |
+| 模型加载 | **1.7 s**（`modelType=zipformer2`，JVM 原生库直接从 JAR 解出到临时目录） |
+| 端到端 | `DesktopSubtitleEngine` + 真实 168 MB 模型，测试 WAV 经 `PcmFeed` 流式喂入，稳定输出整句与端点 |
+| 打包 | 安装包内置 `sherpa-onnx-jvm` + 本机 `native-lib`（约 10 MB）与 `commons-compress`；下载走 `java.base` 自带 HTTP，无需额外 jlink 模块 |
 
 ### 9.3 三个只有实测才会发现的问题
 
@@ -470,8 +489,8 @@ commonMain/ui + presentation/
 
 ### 9.4 已知取舍
 
-- 字幕只在 **App 在前台且正在播放** 时运行（`MainActivity.onStart/onStop` → `RadioStore.setUiVisible`），
-  息屏继续识别既费电也没人看。
+- Android 字幕只在 **App 在前台且正在播放** 时运行（`MainActivity.onStart/onStop` → `RadioStore.setUiVisible`），
+  息屏继续识别既费电也没人看；桌面在窗口未最小化且正在播放时运行。
 - 为了能拿到 PCM，播放器这一条链路**关掉了音频 offload**（硬件直通会让 `AudioProcessor` 收不到数据）。
   代价是走字幕时功耗略高于纯播放；不开字幕时 `PcmFeed.enabled=false`，不再复制任何数据。
 - 纯音乐/演唱段会被门控压掉大部分，但带清晰人声的歌曲仍可能出字幕——这是转写式模型的固有行为，
@@ -480,10 +499,9 @@ commonMain/ui + presentation/
 
 ### 9.5 下一步
 
-1. **桌面**：`DesktopAudioPlayer.playOnce()` 里已有 PCM，直接 `PcmFeed.publish(...)` + 复用引擎（把 Android 实现
-   抽到 `commonMain` 或复制到 `desktopMain`，JVM 侧用 JitPack 的 `sherpa-onnx` jar）。
-2. **iOS**：按 §3.3 走"第二路解码 + Apple Speech"，或重写播放器换 `AVAudioEngine` 后复用 X-ASR。
-3. **体验**：silero-VAD 前置门控（省算力）、热词偏置（台名/节目名）、导出 SRT、字幕字号设置。
+1. **iOS**：按 §3.3 走"第二路解码 + Apple Speech"，或重写播放器换 `AVAudioEngine` 后复用 X-ASR。
+2. **体验**：silero-VAD 前置门控（省算力）、热词偏置（台名/节目名）、导出 SRT、字幕字号设置。
+3. **桌面分发**：Windows/Linux 安装包各自在对应系统上构建，脚本与 Gradle 已按宿主平台自动选择 native 包。
 
 ### 9.6 分发形态（flavor × ABI）
 

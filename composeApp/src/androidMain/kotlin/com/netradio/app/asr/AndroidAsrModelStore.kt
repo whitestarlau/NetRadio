@@ -69,7 +69,7 @@ class AndroidAsrModelStore(context: Context) : AsrModelStore {
     }
 
     /** True when this APK actually carries the model (the "bundled" flavour). */
-    fun hasBundledArchive(spec: AsrModelSpec): Boolean =
+    override fun hasBundledArchive(spec: AsrModelSpec): Boolean =
         spec.bundledAsset?.let { assetExists(it) } == true
 
     private fun assetExists(path: String): Boolean {

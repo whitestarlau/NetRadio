@@ -11,8 +11,9 @@ dist/*.apk.idsig
 captures/
 .kotlin/
 
-# Prebuilt native SDK (50 MB): fetch it with scripts/fetch-sherpa-onnx.sh instead of committing it.
+# Prebuilt native SDKs: fetch them with scripts/fetch-sherpa-onnx*.sh instead of committing.
 composeApp/libs/*.aar
+composeApp/libs/*.jar
 
 # ASR model archive (128 MB), only needed for the `bundled` flavour: scripts/fetch-model.sh
 composeApp/models-asset/
@@ -21,3 +22,6 @@ composeApp/models-asset/
 iosApp/build/
 xcuserdata/
 *.xcuserstate
+
+# Desktop fallback data dir when the OS application-data directory is not writable.
+.netradio/
