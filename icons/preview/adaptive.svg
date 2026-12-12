@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <defs>
+    <radialGradient id="plate" cx="50%" cy="40%" r="72%">
+      <stop offset="0%" stop-color="#182634"/>
+      <stop offset="100%" stop-color="#0B1015"/>
+    </radialGradient>
+    <linearGradient id="cabinet" x1="0" y1="214" x2="0" y2="810" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF8A63"/>
+      <stop offset="100%" stop-color="#EF5027"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#plate)"/>
+  <g transform="translate(17.088,17.088) scale(0.07209302325581396)">
+    <path d="M240,214 H784 A158,158 0 0 1 942,372 V652 A158,158 0 0 1 784,810 H240 A158,158 0 0 1 82,652 V372 A158,158 0 0 1 240,214 Z" fill="url(#cabinet)"/>
+    <path d="M196,278 H540 A50,50 0 0 1 590,328 V328 A50,50 0 0 1 540,378 H196 A50,50 0 0 1 146,328 V328 A50,50 0 0 1 196,278 Z" fill="#0D1117"/>
+    <path d="M196,462 H540 A50,50 0 0 1 590,512 V512 A50,50 0 0 1 540,562 H196 A50,50 0 0 1 146,512 V512 A50,50 0 0 1 196,462 Z" fill="#0D1117"/>
+    <path d="M196,646 H540 A50,50 0 0 1 590,696 V696 A50,50 0 0 1 540,746 H196 A50,50 0 0 1 146,696 V696 A50,50 0 0 1 196,646 Z" fill="#0D1117"/>
+    <path d="M672,278 H832 A46,46 0 0 1 878,324 V494 A46,46 0 0 1 832,540 H672 A46,46 0 0 1 626,494 V324 A46,46 0 0 1 672,278 Z" fill="#FFF3EA"/>
+    <path d="M668,508 L832,372" fill="none" stroke="#E2512A" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M646,508 a22,22 0 1 0 44,0 a22,22 0 1 0 -44,0 Z" fill="#E2512A"/>
+    <path d="M694,688 a58,58 0 1 0 116,0 a58,58 0 1 0 -116,0 Z" fill="#FFF3EA"/>
+    <path d="M734,688 a18,18 0 1 0 36,0 a18,18 0 1 0 -36,0 Z" fill="#E2512A"/>
+  </g>
+</svg>

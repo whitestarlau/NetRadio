@@ -299,6 +299,18 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "NetRadio"
             packageVersion = "1.0.0"
+
+            // Launcher/installer artwork shared with the Android icon; regenerate the whole
+            // set with `python3 scripts/build-icon.py`.
+            macOS {
+                iconFile.set(rootProject.file("icons/netradio.icns"))
+            }
+            windows {
+                iconFile.set(rootProject.file("icons/netradio.ico"))
+            }
+            linux {
+                iconFile.set(rootProject.file("icons/netradio.png"))
+            }
         }
     }
 }
