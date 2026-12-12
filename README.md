@@ -95,6 +95,15 @@ export JAVA_HOME="$PWD/.toolchain/jdk17/Contents/Home"
 ./gradlew :composeApp:run
 ```
 
+从源码启动的是普通 JVM 进程：应用会把名字（`NetRadio`）和图标挂到 Dock / 任务栏 / 窗口上，
+但活动监视器（Windows 任务管理器）里的进程名仍是 `java`。想要完整的应用身份——进程名、图标、
+安装包——用打包产物：
+
+```bash
+./gradlew :composeApp:createDistributable
+open composeApp/build/compose/binaries/main/app/NetRadio.app   # macOS
+```
+
 默认窗口 480×920。播放、实时字幕、点词查义均可用。首次开启字幕会下载约 128 MB 压缩包（解包后约
 165 MB），存到 `~/Library/Application Support/NetRadio/asr/`（Windows 为 `%APPDATA%\NetRadio`，
 Linux 为 `$XDG_DATA_HOME/NetRadio`）；下载完成后离线可用。桌面安装包只携带构建机平台的原生包，

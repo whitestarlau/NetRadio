@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ANDROID_RES = ROOT / "composeApp/src/androidMain/res"
+DESKTOP_RES = ROOT / "composeApp/src/desktopMain/resources"
 ICON_DIR = ROOT / "icons"
 PNG_DIR = ICON_DIR / "png"
 PREVIEW_DIR = ICON_DIR / "preview"
@@ -411,6 +412,13 @@ def main() -> int:
         target = PNG_DIR / f"netradio-square-{size}.png"
         rasterize(square, target, size)
         print(f"  rendered {target.relative_to(ROOT)}")
+
+    # Desktop runtime icon: the JVM has no bundle of its own when launched with `gradlew run`,
+    # so the app reads this classpath resource for the Dock/taskbar/window icon.
+    desktop_icon = DESKTOP_RES / "netradio-icon.png"
+    desktop_icon.parent.mkdir(parents=True, exist_ok=True)
+    rasterize(master, desktop_icon, 512)
+    print(f"  rendered {desktop_icon.relative_to(ROOT)}")
 
     # macOS .icns
     if shutil.which("iconutil") and sys.platform == "darwin":
