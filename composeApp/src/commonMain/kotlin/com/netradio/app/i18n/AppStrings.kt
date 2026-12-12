@@ -112,6 +112,7 @@ interface AppStrings {
     fun unpackProgress(percent: Int): String
     fun downloadProgress(percent: Int): String
     val waitingForSpeech: String
+    val subtitleJumpToLatest: String
     val fullscreenSubtitles: String
     val exitFullscreen: String
     val subtitleUnavailable: String
@@ -271,6 +272,7 @@ object ZhStrings : AppStrings {
     override fun unpackProgress(percent: Int) = "已解出 $percent%"
     override fun downloadProgress(percent: Int) = "已下载 $percent%"
     override val waitingForSpeech = "等待语音…"
+    override val subtitleJumpToLatest = "回到最新"
     override val fullscreenSubtitles = "全屏字幕"
     override val exitFullscreen = "退出全屏"
     override val subtitleUnavailable = "字幕暂不可用"
@@ -443,6 +445,7 @@ object EnStrings : AppStrings {
     override fun unpackProgress(percent: Int) = "Unpacked $percent%"
     override fun downloadProgress(percent: Int) = "Downloaded $percent%"
     override val waitingForSpeech = "Waiting for speech…"
+    override val subtitleJumpToLatest = "Jump to latest"
     override val fullscreenSubtitles = "Fullscreen subtitles"
     override val exitFullscreen = "Exit fullscreen"
     override val subtitleUnavailable = "Subtitles are unavailable"

@@ -56,8 +56,8 @@ data class TappableLine(
  *
  * Taps are resolved through [TextLayoutResult.getOffsetForPosition], i.e. Compose's own glyph
  * geometry, so a tap lands on the character under the finger even with proportional fonts.
- * Drags and flings fall through to the parent scroll container, so the now-playing sheet still
- * scrolls while words are tappable.
+ * Drags and flings are left to the parent scroll container (the caption viewport in fullscreen,
+ * the sheet in the compact card), so scrolling works while words are tappable.
  */
 @Composable
 fun TappableWordsText(
@@ -68,6 +68,7 @@ fun TappableWordsText(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     partialAlpha: Float = 0.55f,
+    onLayoutResult: (TextLayoutResult) -> Unit = {},
 ) {
     val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
     val highlightText = MaterialTheme.colorScheme.primary
@@ -123,7 +124,10 @@ fun TappableWordsText(
         color = color,
         // Captions scroll rather than truncate: the viewport clips the top when the block grows.
         overflow = TextOverflow.Clip,
-        onTextLayout = { layoutResult = it },
+        onTextLayout = { result ->
+            layoutResult = result
+            onLayoutResult(result)
+        },
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coordinates -> originOnScreen = coordinates.localToWindow(Offset.Zero) }

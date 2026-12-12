@@ -143,6 +143,8 @@ fun FullscreenSubtitlesDialog(
                             modifier = Modifier
                                 .widthIn(max = 960.dp)
                                 .align(Alignment.TopCenter),
+                            manualScroll = true,
+                            scrollToLatestLabel = strings.subtitleJumpToLatest,
                         )
                     }
                 }

@@ -41,6 +41,7 @@ class AppStringsTest {
         assertEquals(Language.EN, EnStrings.language)
         assertNotEquals(ZhStrings.settingsTitle, EnStrings.settingsTitle)
         assertNotEquals(ZhStrings.liveSubtitles, EnStrings.liveSubtitles)
+        assertNotEquals(ZhStrings.subtitleJumpToLatest, EnStrings.subtitleJumpToLatest)
         assertNotEquals(
             ZhStrings.playbackError(PlaybackError.CONNECTION_TIMEOUT),
             EnStrings.playbackError(PlaybackError.CONNECTION_TIMEOUT),
