@@ -167,15 +167,19 @@ keyAlias=netradio
 keyPassword=<PASSWORD>
 ```
 
-3. 构建并校验：
+3. 一条命令打包：`scripts/build-apk.sh` 会自己找 JDK 17、检查缺失的 sherpa-onnx AAR / 模型包、
+   跑 Gradle、用 `apksigner`+`aapt` 校验，并按下面的命名把产物复制进 `dist/`：
 
 ```bash
-./gradlew :composeApp:assembleRelease
-cp composeApp/build/outputs/apk/release/composeApp-release.apk dist/NetRadio-0.1.0.apk
-
-$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs dist/NetRadio-0.1.0.apk
-$ANDROID_HOME/build-tools/35.0.0/aapt dump badging dist/NetRadio-0.1.0.apk
+./scripts/build-apk.sh                          # 6 个 release APK：online + bundled × 3 ABI
+./scripts/build-apk.sh online                   # 只打 online
+./scripts/build-apk.sh bundled --abi arm64-v8a  # 只打一个
+./scripts/build-apk.sh --debug --install        # 调试包 + adb install -r
+./scripts/build-apk.sh --clean --fetch          # clean 重建，顺带补齐缺的二进制依赖
 ```
+
+`--abi` 接受逗号分隔的任意组合（`arm64-v8a,armeabi-v7a`）；`--no-dist` / `--no-verify` / `--offline`
+分别关掉复制、校验和联网；`--` 之后的参数原样传给 Gradle。校验和写到 `dist/SHA256SUMS-<version>.txt`。
 
 ### 变体与 ABI
 
@@ -190,6 +194,8 @@ $ANDROID_HOME/build-tools/35.0.0/aapt dump badging dist/NetRadio-0.1.0.apk
 ./gradlew :composeApp:assembleOnlineRelease :composeApp:assembleBundledRelease
 # 产物：composeApp/build/outputs/apk/<flavor>/release/composeApp-<flavor>-<abi>-release.apk
 ```
+
+日常用 `./scripts/build-apk.sh` 就行：它执行的正是这两条任务，外加前面那套环境检查和产物校验。
 
 旗舰机只装 `arm64-v8a` 即可；`x86_64` 主要给模拟器/Chromebook；32 位 `x86` 已不再产出。
 
